@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Cuánto te cuesta de verdad cargar el coche eléctrico: en casa (V2C, Wallbox, Easee…) y fuera (Zunder, Tesla, Ionity…).">
+<meta name="theme-color" content="#111111">
+<title>Mi cargador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head><body>
+<div class="wrap">
+<header>
+  <div><div class="sub" id="who">Coste real de cargar el coche</div><h1>Mi cargador</h1></div>
+  <span class="pill" id="pill"><span class="dot"></span><span id="st">Sin cargador en directo</span></span>
+</header>
+
+<div class="hero" aria-live="polite">
+  <div class="hl">
+    <div><div class="sub" id="hLbl">Este mes</div><div class="big" id="hBig">0,00 €</div></div>
+    <div class="hside"><div class="sub" id="hS1">€ / 100 km</div><div class="hs2" id="hS2">—</div></div>
+  </div>
+  <div class="kv">
+    <div><b id="k1">—</b><span id="k1l">En casa</span></div>
+    <div><b id="k2">—</b><span id="k2l">Fuera</span></div>
+    <div><b id="k3">—</b><span id="k3l">€/kWh medio</span></div>
+  </div>
+  <div class="clock" id="clock" aria-label="Horas de hoy por periodo y energía de la última carga en casa"></div>
+  <div class="ticks" id="ticks"></div>
+  <div class="lg"><span><i class="v"></i>Valle</span><span><i class="l"></i>Llano</span><span><i class="p"></i>Punta</span><span id="clockNote"></span></div>
+</div>
+<div class="msg" id="gmsg" role="status"></div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-t="resumen" aria-selected="true">Resumen</button>
+  <button role="tab" data-t="casa" aria-selected="false">Casa</button>
+  <button role="tab" data-t="fuera" aria-selected="false">Fuera</button>
+  <button role="tab" data-t="control" aria-selected="false">Control</button>
+  <button role="tab" data-t="ajustes" aria-selected="false">Ajustes</button>
+</nav>
+
+<section id="resumen">
+  <h2>Mes a mes</h2>
+  <div class="months" id="mbars"></div>
+  <div class="lg"><span><i class="v"></i>Casa: energía</span><span><i class="l"></i>Casa: fijo</span><span><i class="p"></i>Fuera</span></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Mes</th><th>kWh</th><th>Casa</th><th>Fijo</th><th>Fuera</th><th>Total</th><th>€/kWh</th></tr></thead><tbody id="mtab"></tbody></table></div>
+  <p class="note">Casa = energía de cada carga con tu tarifa + lo fijo del contrato (potencia, contador, bono social) desde la fecha de inicio. Fuera = lo que pagaste en cada app.</p>
+  <h2>Con tus cargas en casa, en otras tarifas</h2>
+  <label for="cmpM">Mes</label><select id="cmpM"></select>
+  <div id="cmp"></div>
+  <p class="note">Mismas horas de carga y misma potencia. Los precios de ejemplo se pueden cambiar en Ajustes; compruébalos antes de contratar.</p>
+</section>
+
+<section id="casa" hidden>
+  <h2>Cargas en casa</h2>
+  <div class="btns"><button class="btn pri" id="addCasa">Añadir carga</button><button class="btn" id="impCasa">Importar CSV del cargador</button><button class="btn" id="syncV2C" hidden>Traer de V2C</button></div>
+  <p class="note">Coste real = energía (según la hora de cada kWh) + su parte de lo fijo del mes, repartido por kWh.</p>
+  <div id="listCasa"></div><div class="btns"><button class="btn" id="moreCasa" hidden>Ver más</button></div>
+</section>
+
+<section id="fuera" hidden>
+  <h2>Cargas fuera de casa</h2>
+  <div class="btns"><button class="btn pri" id="addFuera">Añadir gasto o factura</button><button class="btn" id="impFuera">Importar CSV (Tesla, Zunder…)</button></div>
+  <div id="provSum" class="chips"></div>
+  <div id="listFuera"></div><div class="btns"><button class="btn" id="moreFuera" hidden>Ver más</button></div>
+</section>
+
+<section id="control" hidden>
+  <h2>Control del cargador</h2>
+  <div id="ctlOff" class="card"><b>Solo con V2C dentro de Claude</b>
+    <p class="note">Bloquear, cambiar la intensidad y programar horarios funciona con el conector de V2C cuando abres esta app en Claude. Para Wallbox, Easee, Zaptec, Ohme o Tesla usa su propia app; aquí puedes importar su historial en CSV.</p></div>
+  <div id="ctlOn" hidden>
+    <label for="devSel">Cargador</label><select id="devSel"></select>
+    <div class="card"><div class="row"><b>Bloqueo</b><span class="meta" id="lockSt">—</span></div>
+      <p class="note">Bloqueado no empieza cargas nuevas.</p><div class="btns"><button class="btn pri" id="lockBtn" disabled>—</button></div></div>
+    <div class="card"><div class="row"><b>Intensidad máxima</b><span class="eur" id="ampV">— A</span></div>
+      <input type="range" id="amp" min="6" max="32" step="1" value="16" aria-label="Intensidad en amperios">
+      <div class="meta" id="ampKw"></div><div class="warn" id="ampW"></div>
+      <div class="btns"><button class="btn pri" id="ampBtn" disabled>Aplicar</button></div></div>
+    <div class="card"><div class="row"><b>Horario de carga</b></div><div class="meta" id="sched">—</div>
+      <p class="note">«Solo valle»: lunes a viernes de 00:00 a 08:00 y fin de semana entero. Los festivos entre semana el cargador no los sabe.</p>
+      <div class="btns"><button class="btn y" id="valleBtn" disabled>Solo horas valle</button><button class="btn" id="libreBtn" disabled>Sin restricción</button></div></div>
+    <div class="msg" id="cmsg" role="status"></div>
+    <div class="btns"><button class="btn" id="refresh">Actualizar</button></div>
+  </div>
+</section>
+
+<section id="ajustes" hidden>
+  <h2>Tarifa de casa</h2>
+  <label for="tSel">Tarifa con la que calcular</label><select id="tSel"></select>
+  <label for="tName">Nombre</label><input id="tName" autocomplete="off">
+  <div class="g3"><div><label for="eP">Punta €/kWh</label><input id="eP" inputmode="decimal"></div><div><label for="eL">Llano €/kWh</label><input id="eL" inputmode="decimal"></div><div><label for="eV">Valle €/kWh</label><input id="eV" inputmode="decimal"></div></div>
+  <div class="g2"><div><label for="p1">Potencia punta €/kW·día</label><input id="p1" inputmode="decimal"></div><div><label for="p2">Potencia valle €/kW·día</label><input id="p2" inputmode="decimal"></div></div>
+  <div class="g2"><div><label for="dto">Descuento energía %</label><input id="dto" inputmode="decimal"></div><div><label class="chk"><input type="checkbox" id="tax">Precios con impuestos</label></div></div>
+  <div class="btns"><button class="btn" id="tNew">Nueva tarifa</button><button class="btn" id="tDel">Borrar esta tarifa</button></div>
+  <h2>Contrato y coche</h2>
+  <label for="ini">Contar lo fijo desde (inicio del contrato)</label><input type="date" id="ini">
+  <div class="g3"><div><label for="kw1">kW punta</label><input id="kw1" inputmode="decimal"></div><div><label for="kw2">kW valle</label><input id="kw2" inputmode="decimal"></div><div><label for="ext">Otros €/mes</label><input id="ext" inputmode="decimal"></div></div>
+  <label class="chk"><input type="checkbox" id="solo">El contrato es solo para el cargador (sumar lo fijo al coste)</label>
+  <label for="cons">Consumo del coche (kWh/100 km)</label><input id="cons" inputmode="decimal">
+  <p class="note">«Otros €/mes»: servicios extra del contrato, con IVA. Contador (0,02663 €/día) y bono social (0,024688 €/día) se suman solos. Impuestos: eléctrico 5,11 % + IVA 21 % (península).</p>
+  <div class="btns"><button class="btn pri" id="save">Guardar</button></div>
+  <div class="msg" id="tmsg" role="status"></div>
+
+  <h2>Tus datos</h2>
+  <p class="note" id="where"></p>
+  <div class="btns"><button class="btn" id="bkOut">Copia de seguridad</button><button class="btn" id="bkIn">Restaurar copia</button><button class="btn" id="moveLocal" hidden>Pasar datos de este móvil a Claude</button></div>
+  <textarea id="bkTxt" rows="4" hidden aria-label="Copia de seguridad en texto"></textarea>
+  <div class="btns" id="bkBtns" hidden><button class="btn" id="bkCopy">Copiar</button><button class="btn pri" id="bkApply">Restaurar desde el texto</button></div>
+  <input type="file" id="bkFile" accept=".json,application/json" hidden>
+  <div class="msg" id="bmsg" role="status"></div>
+  <details class="card"><summary>Borrar todo</summary><p class="note">Borra cargas, gastos y facturas guardadas. No se puede deshacer.</p><button class="btn danger" id="wipe">Borrar todos mis datos</button></details>
+</section>
+</div>
+
+<dialog id="dlgFuera" aria-labelledby="dfT"><form method="dialog" id="fFuera">
+  <h2 id="dfT">Gasto de carga fuera</h2>
+  <label for="fFile">Factura o captura (PDF o foto, opcional)</label><input type="file" id="fFile" accept="application/pdf,image/*">
+  <div class="btns" id="fReadBox" hidden><button type="button" class="btn y" id="fRead">Rellenar leyendo la factura</button></div>
+  <div class="msg" id="fmsg" role="status"></div>
+  <label for="fProv">Dónde / app</label><select id="fProv"></select>
+  <div class="g2"><div><label for="fDate">Fecha</label><input type="date" id="fDate" required></div><div><label for="fTime">Hora</label><input type="time" id="fTime"></div></div>
+  <div class="g2"><div><label for="fEur">Importe € (con IVA)</label><input id="fEur" inputmode="decimal" required></div><div><label for="fKwh">kWh</label><input id="fKwh" inputmode="decimal"></div></div>
+  <label for="fPlace">Lugar</label><input id="fPlace" autocomplete="off">
+  <label for="fNote">Nota</label><input id="fNote" autocomplete="off">
+  <div class="btns"><button type="submit" class="btn pri" value="ok">Guardar</button><button type="button" class="btn" id="fCancel">Cancelar</button><button type="button" class="btn danger" id="fDel" hidden>Borrar</button></div>
+</form></dialog>
+
+<dialog id="dlgCasa" aria-labelledby="dcT"><form method="dialog" id="fCasa">
+  <h2 id="dcT">Carga en casa</h2>
+  <div class="g2"><div><label for="cDate">Día de inicio</label><input type="date" id="cDate" required></div><div><label for="cStart">Hora de inicio</label><input type="time" id="cStart" required></div></div>
+  <div class="g2"><div><label for="cDateE">Día de fin</label><input type="date" id="cDateE"></div><div><label for="cEnd">Hora de fin</label><input type="time" id="cEnd"></div></div>
+  <label for="cKwh">kWh cargados</label><input id="cKwh" inputmode="decimal" required>
+  <label for="cSrc">Cargador / app</label><select id="cSrc"></select>
+  <div class="btns"><button type="submit" class="btn pri" value="ok">Guardar</button><button type="button" class="btn" id="cCancel">Cancelar</button><button type="button" class="btn danger" id="cDel" hidden>Borrar</button></div>
+</form></dialog>
+
+<dialog id="dlgCsv" aria-labelledby="dvT"><form method="dialog" id="fCsv">
+  <h2 id="dvT">Importar CSV</h2>
+  <p class="note" id="csvHelp"></p>
+  <input type="file" id="csvFile" accept=".csv,text/csv,text/plain">
+  <div id="csvMap" hidden>
+    <label for="csvApp">Viene de</label><select id="csvApp"></select>
+    <div class="g2" id="csvCols"></div>
+    <div class="scroll"><table id="csvPrev"></table></div>
+    <p class="meta" id="csvCount"></p>
+  </div>
+  <div class="msg" id="vmsg" role="status"></div>
+  <div class="btns"><button type="submit" class="btn pri" id="csvGo" disabled>Importar</button><button type="button" class="btn" id="csvCancel">Cancelar</button></div>
+</form></dialog>
+
+<script src="app.js"></script>
+</body></html>
