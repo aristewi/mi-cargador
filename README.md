@@ -22,6 +22,12 @@ Una web app de un solo archivo (HTML + CSS + JS, sin compilar ni dependencias) p
 
 **Resumen**: gasto del mes, €/100 km, €/kWh medio y comparación mes a mes entre casa y fuera.
 
+**Ahorro**
+- Lo que ahorras (o pagas de más) frente a un coche de gasolina o diésel, este mes y desde el principio. El consumo y el precio del litro se configuran en Ajustes.
+- Simulador de horas valle: cuánto te habrías ahorrado en cada carga, en el mes y en total cargando solo en valle, y aviso si la última carga entró en horas caras. Si tu tarifa cobra igual a cualquier hora, te dice con qué tarifa de 3 periodos te saldría más barato.
+
+**App instalable (PWA)**: con icono propio, a pantalla completa y funciona sin conexión cuando la abres desde GitHub Pages.
+
 ## Dónde se guardan los datos
 
 | Cómo la abres | Cargas y gastos | Facturas adjuntas |
@@ -37,7 +43,7 @@ No se envía nada a ningún servidor propio. Fuera de Claude, la única petició
 
 1. Settings → Pages → *Deploy from a branch* → `main` / raíz.
 2. Abre `https://<tu-usuario>.github.io/mi-cargador/`.
-3. En el móvil: «Añadir a pantalla de inicio».
+3. En el móvil: en Android, menú ⋮ → «Instalar aplicación»; en iPhone, Compartir → «Añadir a pantalla de inicio».
 
 ## Configurar
 

@@ -8,6 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi cargador">
 </head><body>
 <div class="wrap">
 <header>
@@ -25,6 +32,8 @@
     <div><b id="k2">—</b><span id="k2l">Fuera</span></div>
     <div><b id="k3">—</b><span id="k3l">€/kWh medio</span></div>
   </div>
+  <div class="save" id="save1"><div><span class="sub" id="svLbl">Ahorro frente a gasolina este mes</span><b id="svMes">—</b></div><div class="svr"><span class="sub" id="svTotL">Total ahorrado</span><b id="svTot">—</b></div></div>
+  <div class="hint" id="vHint" hidden></div>
   <div class="clock" id="clock" aria-label="Horas de hoy por periodo y energía de la última carga en casa"></div>
   <div class="ticks" id="ticks"></div>
   <div class="lg"><span><i class="v"></i>Valle</span><span><i class="l"></i>Llano</span><span><i class="p"></i>Punta</span><span id="clockNote"></span></div>
@@ -43,8 +52,10 @@
   <h2>Mes a mes</h2>
   <div class="months" id="mbars"></div>
   <div class="lg"><span><i class="v"></i>Casa: energía</span><span><i class="l"></i>Casa: fijo</span><span><i class="p"></i>Fuera</span></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Mes</th><th>kWh</th><th>Casa</th><th>Fijo</th><th>Fuera</th><th>Total</th><th>€/kWh</th></tr></thead><tbody id="mtab"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Mes</th><th>kWh</th><th>Casa</th><th>Fijo</th><th>Fuera</th><th>Total</th><th>€/kWh</th><th>Ahorro</th></tr></thead><tbody id="mtab"></tbody></table></div>
   <p class="note">Casa = energía de cada carga con tu tarifa + lo fijo del contrato (potencia, contador, bono social) desde la fecha de inicio. Fuera = lo que pagaste en cada app.</p>
+  <h2>¿Y si cargaras siempre en valle?</h2>
+  <div class="card" id="valleCard"></div>
   <h2>Con tus cargas en casa, en otras tarifas</h2>
   <label for="cmpM">Mes</label><select id="cmpM"></select>
   <div id="cmp"></div>
@@ -98,6 +109,9 @@
   <div class="g3"><div><label for="kw1">kW punta</label><input id="kw1" inputmode="decimal"></div><div><label for="kw2">kW valle</label><input id="kw2" inputmode="decimal"></div><div><label for="ext">Otros €/mes</label><input id="ext" inputmode="decimal"></div></div>
   <label class="chk"><input type="checkbox" id="solo">El contrato es solo para el cargador (sumar lo fijo al coste)</label>
   <label for="cons">Consumo del coche (kWh/100 km)</label><input id="cons" inputmode="decimal">
+  <h2>Coche con el que te comparas</h2>
+  <div class="g3"><div><label for="fuT">Combustible</label><select id="fuT"><option value="gasolina">Gasolina</option><option value="diesel">Diésel</option></select></div><div><label for="fuL">Litros/100 km</label><input id="fuL" inputmode="decimal"></div><div><label for="fuE">€/litro</label><input id="fuE" inputmode="decimal"></div></div>
+  <p class="note">Precio medio en España a mediados de diciembre de 2026: gasolina 95 ≈ 1,44 €/l, diésel ≈ 1,61 €/l. Pon el de tu gasolinera y lo que gastaría un coche parecido al tuyo.</p>
   <p class="note">«Otros €/mes»: servicios extra del contrato, con IVA. Contador (0,02663 €/día) y bono social (0,024688 €/día) se suman solos. Impuestos: eléctrico 5,11 % + IVA 21 % (península).</p>
   <div class="btns"><button class="btn pri" id="save">Guardar</button></div>
   <div class="msg" id="tmsg" role="status"></div>

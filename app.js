@@ -17,7 +17,8 @@ const PRESETS = {
 };
 const PROVS = ['Zunder', 'Tesla Supercharger', 'Ionity', 'Iberdrola', 'Endesa X Way', 'Repsol (Waylet)', 'Plenitude', 'Wenea', 'Electromaps', 'Atlante', 'Fastned', 'Electrolinera / otro'];
 const HOME_APPS = ['V2C', 'Wallbox', 'Easee', 'Zaptec', 'Ohme', 'Tesla Wall Connector', 'Pod Point', 'Circontrol', 'Otro cargador'];
-const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: true, cons: 16, v2c: { dev: '' }, hide: [] });
+const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: true, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '' }, hide: [] });
+const FUEL = { gasolina: { n: 'gasolina', l100: 6.5, eur: 1.44 }, diesel: { n: 'diésel', l100: 5.5, eur: 1.61 } };
 
 /* ---------- Utilidades ---------- */
 const $ = id => document.getElementById(id);
@@ -114,6 +115,9 @@ function hoursOf(r) {
   return out;
 }
 const eCost = (r, t) => hoursOf(r).reduce((a, h) => a + h.k * pS(t, h.p) * TAX, 0);
+const vSave = (r, t) => hoursOf(r).reduce((a, h) => a + h.k * Math.max(0, pS(t, h.p) - pS(t, 'v')) * TAX, 0);
+const flatT = t => Math.abs(t.e.p - t.e.v) < 1e-6 && Math.abs(t.e.l - t.e.v) < 1e-6;
+const fuelOf = kwh => { const f = cfg().fuel || FUEL.gasolina, km = kwh / (+cfg().cons || 16) * 100; return km * (+f.l100 || 0) / 100 * (+f.eur || 0); };
 function iniDate() { if (cfg().ini) return ld(cfg().ini); let m = null; for (const r of Store.recs.values()) if (r.k === 'casa') { const d = ld(r.s); if (!m || d < m) m = d; } return m; }
 function fixDays(key) { const [y, m] = key.split('-').map(Number), now = new Date(); let a = new Date(y, m - 1, 1), b = new Date(y, m, 1);
   const i = iniDate(); if (!i || isNaN(i)) return 0; const i0 = new Date(i.getFullYear(), i.getMonth(), i.getDate()); if (i0 > a) a = i0;
@@ -122,8 +126,8 @@ function months(t = tar()) {
   const M = {}, get = k => M[k] = M[k] || { k, casa: [], fuera: [], ck: 0, ce: 0, fk: 0, fe: 0 };
   get(mk(new Date()));
   for (const r of Store.recs.values()) { if (cfg().hide.includes(r.id)) continue; const o = get(mk(ld(r.s)));
-    if (r.k === 'casa') { o.casa.push(r); o.ck += +r.kwh || 0; o.ce += eCost(r, t); } else { o.fuera.push(r); o.fk += +r.kwh || 0; o.fe += +r.eur || 0; } }
-  for (const k in M) { const o = M[k]; o.fix = cfg().solo ? fixDay(t) * fixDays(k) : 0; o.tot = o.ce + o.fix + o.fe; o.kwh = o.ck + o.fk; o.pk = o.kwh ? o.tot / o.kwh : 0; }
+    if (r.k === 'casa') { o.casa.push(r); o.ck += +r.kwh || 0; o.ce += eCost(r, t); o.vs = (o.vs || 0) + vSave(r, t); } else { o.fuera.push(r); o.fk += +r.kwh || 0; o.fe += +r.eur || 0; } }
+  for (const k in M) { const o = M[k]; o.fix = cfg().solo ? fixDay(t) * fixDays(k) : 0; o.tot = o.ce + o.fix + o.fe; o.kwh = o.ck + o.fk; o.pk = o.kwh ? o.tot / o.kwh : 0; o.fuel = fuelOf(o.kwh); o.sv = o.fuel - o.tot; o.vs = o.vs || 0; }
   return M;
 }
 const realCasa = (r, M) => { const o = M[mk(ld(r.s))], ec = eCost(r, tar()); return { ec, fx: o && o.ck ? o.fix * (+r.kwh || 0) / o.ck : 0 }; };
@@ -133,6 +137,9 @@ const listOf = k => [...Store.recs.values()].filter(r => r.k === k && !cfg().hid
 const L = { mcp: null, sample: null, v2c: false, devs: [], status: null, cur: null, shownC: 15, shownF: 15 };
 
 /* ---------- Pintar ---------- */
+function bestValle(o) { if (!o || !o.ck) return null; const cur = o.ce + o.fix; let best = null;
+  for (const id in cfg().t) { const t = cfg().t[id]; if (flatT(t)) continue; const v = o.ck * pS(t, 'v') * TAX + (cfg().solo ? fixDay(t) * fixDays(o.k) : 0);
+    if (!best || v < best.v) best = { id, n: t.n, v, save: cur - v }; } return best; }
 function renderHero() {
   const M = months(), now = new Date(), cm = M[mk(now)], t = tar();
   const km = cm.kwh / (+cfg().cons || 16) * 100;
@@ -140,6 +147,15 @@ function renderHero() {
   $('k1').textContent = eur(cm.ce + cm.fix, 0); $('k1l').textContent = 'En casa · ' + nf(cm.ck, 0) + ' kWh';
   $('k2').textContent = eur(cm.fe, 0); $('k2l').textContent = 'Fuera · ' + nf(cm.fk, 0) + ' kWh';
   $('k3').textContent = cm.kwh ? nf(cm.pk, 3) : '—';
+  const tot = Object.values(M).reduce((x, o) => x + (o.kwh ? o.sv : 0), 0), fn = (cfg().fuel || FUEL.gasolina).type === 'diesel' ? 'diésel' : 'gasolina';
+  $('svLbl').textContent = (cm.sv >= 0 ? 'Ahorro frente a ' : 'Gasto extra frente a ') + fn + ' este mes';
+  $('svMes').textContent = cm.kwh ? eur(Math.abs(cm.sv)) : '—'; $('svTot').textContent = (tot < 0 ? '−' : '') + eur(Math.abs(tot));
+  $('save1').classList.toggle('neg', cm.kwh > 0 && cm.sv < 0); $('svTotL').textContent = tot < 0 ? 'Gasto extra total' : 'Total ahorrado';
+  { const lastC = listOf('casa')[0]; let h = '';
+    if (lastC && !flatT(t)) { const vs = vSave(lastC, t), E = +lastC.kwh || 0, out = hoursOf(lastC).filter(x => x.p !== 'v').reduce((a, x) => a + x.k, 0);
+      if (vs >= 0.1) h = 'Tu última carga (' + fday(ld(lastC.s)) + ') entró un ' + Math.round(100 * out / (E || 1)) + ' % en horas caras. En valle te habría costado ' + eur(vs) + ' menos.'; }
+    else if (cm.ck > 0 && flatT(t)) { const b = bestValle(cm); if (b && b.save >= 1) h = 'Tu tarifa cobra lo mismo a cualquier hora. Con «' + b.n + '» y cargando en valle, este mes habrías pagado ' + eur(b.save) + ' menos.'; }
+    $('vHint').textContent = h; $('vHint').hidden = !h; }
   const bars = new Array(24).fill(0); let lbl = '';
   const charging = L.status && String(L.status.charge_state) === '2' && L.cur;
   if (charging) { const sec = +L.cur.seconds || 0, E = +L.cur.energy || 0, n = Math.max(1, Math.ceil(sec / 3600));
@@ -149,7 +165,7 @@ function renderHero() {
   const mx = Math.max(...bars, .001);
   $('clock').innerHTML = bars.map((k, h) => { const d = new Date(now); d.setHours(h, 0, 0, 0); return `<i class="${per(d)}${h === now.getHours() ? ' now' : ''}" style="height:${Math.round(8 + 92 * k / mx)}%" title="${h}:00 · ${nf(k, 1)} kWh"></i>`; }).join('');
   $('ticks').innerHTML = Array.from({ length: 24 }, (_, h) => `<span>${h}</span>`).join('');
-  $('clockNote').textContent = lbl ? lbl + ' · horas de hoy' : 'Horas de hoy';
+  $('clockNote').textContent = lbl ? lbl + ' (colores: tarifa de hoy)' : 'Tarifa de hoy por horas';
   const s = L.status; let txt = L.v2c ? 'V2C conectado' : (Store.mode === 'claude' ? 'Sin cargador en directo' : 'Modo local'), on = false;
   if (s) { if (String(s.connected) === '0') txt = 'Cargador sin conexión'; else if (String(s.locked) === '1') txt = 'Bloqueado'; else if (String(s.pause) === '1') txt = 'Pausado';
     else if (String(s.charge_state) === '2') { txt = 'Cargando'; on = true; } else if (String(s.charge_state) === '1') txt = String(s.programed) === '1' ? 'Conectado · esperando horario' : 'Coche conectado'; else txt = 'Cargador libre'; }
@@ -160,10 +176,21 @@ function renderResumen() {
   $('mbars').innerHTML = last6.map(k => { const o = M[k], h = v => (100 * v / mx).toFixed(1) + '%';
     return `<div class="mcol"><b>${eur(o.tot, 0)}</b><div class="stk" style="height:${h(o.tot)}"><i class="v" style="height:${o.tot ? (100 * o.ce / o.tot).toFixed(1) : 0}%"></i><i class="l" style="height:${o.tot ? (100 * o.fix / o.tot).toFixed(1) : 0}%"></i><i class="p" style="height:${o.tot ? (100 * o.fe / o.tot).toFixed(1) : 0}%"></i></div>${esc(mName(k))}</div>`; }).join('');
   $('mtab').innerHTML = ks.slice().reverse().map(k => { const o = M[k];
-    return `<tr><td data-l="Mes">${esc(mName(k))}</td><td data-l="kWh">${nf(o.kwh, 1)}</td><td data-l="Casa">${eur(o.ce)}</td><td data-l="Fijo">${eur(o.fix)}</td><td data-l="Fuera">${eur(o.fe)}</td><td data-l="Total"><b>${eur(o.tot)}</b></td><td data-l="€/kWh">${o.kwh ? nf(o.pk, 3) : '—'}</td></tr>`; }).join('');
+    return `<tr><td data-l="Mes">${esc(mName(k))}</td><td data-l="kWh">${nf(o.kwh, 1)}</td><td data-l="Casa">${eur(o.ce)}</td><td data-l="Fijo">${eur(o.fix)}</td><td data-l="Fuera">${eur(o.fe)}</td><td data-l="Total"><b>${eur(o.tot)}</b></td><td data-l="€/kWh">${o.kwh ? nf(o.pk, 3) : '—'}</td><td data-l="Ahorro">${o.kwh ? (o.sv < 0 ? '−' : '') + eur(Math.abs(o.sv)) : '—'}</td></tr>`; }).join('');
+  renderValle(M);
   const sel = $('cmpM'), cur = sel.value, withC = ks.filter(k => M[k].ck > 0).reverse();
   sel.innerHTML = withC.map(k => `<option value="${k}">${esc(mName(k))}</option>`).join('') || '<option value="">Sin cargas en casa</option>';
   if (withC.includes(cur)) sel.value = cur; drawCmp();
+}
+function renderValle(M) {
+  const t = tar(), ks = Object.keys(M).filter(k => M[k].ck > 0).sort().reverse(), box = $('valleCard');
+  if (!ks.length) { box.innerHTML = '<p class="note">Cuando tengas cargas en casa verás aquí cuánto te ahorrarías cargando solo de noche y en fin de semana.</p>'; return; }
+  const o = M[ks[0]], allV = Object.values(M).reduce((a, x) => a + (x.vs || 0), 0);
+  const casaVals = Object.values(M).flatMap(x => x.casa), kTot = casaVals.reduce((a, r) => a + (+r.kwh || 0), 0), kV = casaVals.reduce((a, r) => a + hoursOf(r).filter(h => h.p === 'v').reduce((b, h) => b + h.k, 0), 0);
+  let html = `<div class="row"><span>En valle has cargado</span><span class="big2">${kTot ? Math.round(100 * kV / kTot) : 0} %</span></div>`;
+  if (!flatT(t)) html += `<div class="row"><span>Te habrías ahorrado en ${esc(mName(ks[0]))}</span><span class="big2">${eur(o.vs)}</span></div><div class="row meta"><span>Desde el principio</span><span>${eur(allV)}</span></div><p class="note">Misma energía, pero a precio de valle (lunes a viernes de 0 a 8 h y fines de semana y festivos enteros). Puedes programarlo en Control (V2C) o en la app de tu cargador.</p>`;
+  else { const b = bestValle(o); html += `<p class="note">Con tu tarifa actual el precio es el mismo a cualquier hora, así que la hora de carga no cambia nada.${b && b.save > 0 ? ' Pero con «' + esc(b.n) + '» y todo en valle, en ' + esc(mName(ks[0])) + ' habrías pagado ' + eur(b.v) + ' en vez de ' + eur(o.ce + o.fix) + ' (−' + eur(b.save) + ').' : ''}</p>`; }
+  box.innerHTML = html;
 }
 function drawCmp() {
   const k = $('cmpM').value; if (!k) { $('cmp').innerHTML = '<p class="note">Cuando tengas cargas en casa verás aquí cuánto habrían costado con cada tarifa.</p>'; return; }
@@ -174,7 +201,7 @@ function drawCmp() {
 function renderCasa() {
   const M = months(), all = listOf('casa'), ss = all.slice(0, L.shownC);
   $('listCasa').innerHTML = ss.length ? ss.map(r => { const s = ld(r.s), e = r.e ? ld(r.e) : null, E = +r.kwh || 0, { ec, fx } = realCasa(r, M), H = hoursOf(r), mx = Math.max(...H.map(h => h.k), .001), val = H.filter(h => h.p === 'v').reduce((a, h) => a + h.k, 0);
-    return `<div class="card tap" tabindex="0" data-id="${esc(r.id)}"><div class="row"><div><b>${esc(fday(s))}</b> <span class="meta">${esc(hm(s) + (e ? '–' + hm(e) : ''))}</span><span class="tag">${esc(r.src || 'manual')}</span></div><span class="eur">${eur(ec + fx)}</span></div>
+    return `<div class="card tap" tabindex="0" data-id="${esc(r.id)}"><div class="row"><div><b>${esc(fday(s))}</b> <span class="meta">${esc(hm(s) + (e ? '–' + hm(e) : ''))}</span><span class="tag">${esc(r.src || 'manual')}</span>${vSave(r, tar()) >= 0.05 ? '<span class="tag warn">en valle −' + eur(vSave(r, tar())) + '</span>' : ''}</div><span class="eur">${eur(ec + fx)}</span></div>
     <div class="meta">${nf(E, 2)} kWh · energía ${eur(ec)}${cfg().solo ? ' · fijo ' + eur(fx) : ''} · ${nf(E ? (ec + fx) / E : 0, 3)} €/kWh · ${E ? Math.round(100 * val / E) : 0} % en valle</div>
     <div class="strip">${H.map(h => `<i class="${h.p}" style="height:${Math.round(10 + 90 * h.k / mx)}%" title="${h.d.getHours()}:00 · ${nf(h.k, 2)} kWh"></i>`).join('')}</div></div>`; }).join('')
     : '<div class="empty">Aún no hay cargas en casa. Añade una, importa el CSV de tu cargador o conecta V2C desde Claude.</div>';
@@ -209,7 +236,7 @@ function fillAjustes() {
   const c = cfg(), t = tar();
   $('tSel').innerHTML = Object.keys(c.t).map(k => `<option value="${esc(k)}">${esc(c.t[k].n)}</option>`).join(''); $('tSel').value = c.act;
   $('tName').value = t.n; $('eP').value = t.e.p; $('eL').value = t.e.l; $('eV').value = t.e.v; $('p1').value = t.pt.p1; $('p2').value = t.pt.p2; $('dto').value = t.d; $('tax').checked = !!t.tx;
-  $('ini').value = c.ini || ''; $('kw1').value = c.kw1; $('kw2').value = c.kw2; $('ext').value = c.ext; $('solo').checked = !!c.solo; $('cons').value = c.cons;
+  $('ini').value = c.ini || ''; $('kw1').value = c.kw1; $('kw2').value = c.kw2; $('ext').value = c.ext; $('solo').checked = !!c.solo; $('cons').value = c.cons; const fu = c.fuel || FUEL.gasolina; $('fuT').value = fu.type || 'gasolina'; $('fuL').value = fu.l100; $('fuE').value = fu.eur;
   $('where').textContent = Store.mode === 'claude' ? 'Tus cargas y gastos se guardan en tu cuenta de Claude (privados). Las facturas adjuntas (PDF/foto) se quedan en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Haz copias de seguridad de vez en cuando.';
   $('moveLocal').hidden = !(Store.mode === 'claude' && Store.localOnly && Store.localOnly.length);
 }
@@ -432,11 +459,12 @@ $('valleBtn').addEventListener('click', e => act(e.currentTarget, async () => { 
 $('libreBtn').addEventListener('click', e => act(e.currentTarget, async () => { await call('set_charging_schedule', { deviceId: dev(), timerId: '0', daysOfWeek: '1234567', timeStart: '00:00', timeEnd: '23:59', enable: true }); await call('set_charging_schedule', { deviceId: dev(), timerId: '1', daysOfWeek: '8', timeStart: '00:00', timeEnd: '00:00', enable: false }); }, 'Listo: cargará a cualquier hora.'));
 
 /* ---------- Ajustes ---------- */
+$('fuT').addEventListener('change', () => { const f = FUEL[$('fuT').value]; $('fuL').value = f.l100; $('fuE').value = f.eur; });
 $('tSel').addEventListener('change', async () => { cfg().act = $('tSel').value; fillAjustes(); await Store.saveCfg(); all(); });
 $('save').addEventListener('click', async () => {
   const t = tar(), n = id => { const v = num($(id).value); return isFinite(v) ? v : 0; };
   t.n = $('tName').value.trim() || t.n; t.e = { p: n('eP'), l: n('eL'), v: n('eV') }; t.pt = { p1: n('p1'), p2: n('p2') }; t.d = n('dto'); t.tx = $('tax').checked;
-  const c = cfg(); c.ini = $('ini').value || ''; c.kw1 = n('kw1') || 3.45; c.kw2 = n('kw2') || c.kw1; c.ext = n('ext'); c.solo = $('solo').checked; c.cons = n('cons') || 16;
+  const c = cfg(); c.ini = $('ini').value || ''; c.kw1 = n('kw1') || 3.45; c.kw2 = n('kw2') || c.kw1; c.ext = n('ext'); c.solo = $('solo').checked; c.cons = n('cons') || 16; c.fuel = { type: $('fuT').value, l100: n('fuL') || FUEL[$('fuT').value].l100, eur: n('fuE') || FUEL[$('fuT').value].eur };
   try { await Store.saveCfg(); msg('tmsg', 'Guardado.'); } catch (e) { msg('tmsg', 'No se pudo guardar.', true); } fillAjustes(); all(); });
 $('tNew').addEventListener('click', async () => { const id = 't' + Date.now().toString(36); cfg().t[id] = Object.assign(JSON.parse(JSON.stringify(tar())), { n: 'Nueva tarifa' }); cfg().act = id; await Store.saveCfg(); fillAjustes(); $('tName').focus(); $('tName').select(); });
 $('tDel').addEventListener('click', async () => { const ks = Object.keys(cfg().t); if (ks.length < 2) return; delete cfg().t[cfg().act]; cfg().act = Object.keys(cfg().t)[0]; await Store.saveCfg(); fillAjustes(); all(); msg('tmsg', 'Tarifa borrada.'); });
@@ -467,6 +495,8 @@ $('moreCasa').addEventListener('click', () => { L.shownC += 15; renderCasa(); })
 $('cmpM').addEventListener('change', drawCmp);
 
 /* ---------- Arranque ---------- */
+if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
 Store.loadLocal(); all();
 (async () => {
   if (typeof window.claude !== 'object' || !window.claude) { msg('gmsg', 'Modo local: tus datos se guardan en este navegador.'); return; }
