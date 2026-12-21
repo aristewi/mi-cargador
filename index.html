@@ -132,6 +132,7 @@
   <label for="fFile">Factura o captura (PDF o foto, opcional)</label><input type="file" id="fFile" accept="application/pdf,image/*">
   <div class="btns" id="fReadBox" hidden><button type="button" class="btn y" id="fRead">Rellenar leyendo la factura</button></div>
   <div class="msg" id="fmsg" role="status"></div>
+  <div id="fMulti" hidden><div id="fMultiList"></div><div class="btns"><button type="button" class="btn pri" id="fMultiSave">Añadir</button></div><p class="note">O rellena abajo una sola recarga a mano.</p></div>
   <label for="fProv">Dónde / app</label><select id="fProv"></select>
   <div class="g2"><div><label for="fDate">Fecha</label><input type="date" id="fDate" required></div><div><label for="fTime">Hora</label><input type="time" id="fTime"></div></div>
   <div class="g2"><div><label for="fEur">Importe € (con IVA)</label><input id="fEur" inputmode="decimal" required></div><div><label for="fKwh">kWh</label><input id="fKwh" inputmode="decimal"></div></div>

@@ -248,10 +248,10 @@ function showTab(name) { for (const b of tabs) { const on = b.dataset.t === name
 for (const b of tabs) b.addEventListener('click', () => { showTab(b.dataset.t); if (b.dataset.t === 'ajustes') fillAjustes(); });
 
 /* ---------- Gastos fuera de casa ---------- */
-let editF = null, fileF = null;
+let editF = null, fileF = null, multi = [];
 $('fProv').innerHTML = PROVS.map(p => `<option>${esc(p)}</option>`).join('');
 function openFuera(r) {
-  editF = r || null; fileF = null; $('fFile').value = ''; msg('fmsg', ''); $('fReadBox').hidden = true; $('fDel').hidden = !r;
+  editF = r || null; fileF = null; multi = []; $('fMulti').hidden = true; $('fFile').value = ''; msg('fmsg', ''); $('fReadBox').hidden = true; $('fDel').hidden = !r;
   const d = r ? ld(r.s) : new Date();
   $('fProv').value = r && PROVS.includes(r.prov) ? r.prov : (r ? PROVS[PROVS.length - 1] : PROVS[0]);
   $('fDate').value = ymd(d); $('fTime').value = r ? hm(d) : ''; $('fEur').value = r ? nf(+r.eur || 0, 2) : ''; $('fKwh').value = r && r.kwh ? nf(+r.kwh, 2) : '';
@@ -269,7 +269,7 @@ async function viewAtt(id) {
 $('fFile').addEventListener('change', () => { fileF = $('fFile').files[0] || null; const pdf = fileF && /pdf/i.test(fileF.type || fileF.name);
   $('fReadBox').hidden = !fileF || !(pdf || (L.sample && L.sampleImg)); msg('fmsg', fileF && !pdf && !(L.sample && L.sampleImg) ? 'Se guardará la foto; los datos, a mano.' : ''); });
 $('fCancel').addEventListener('click', () => $('dlgFuera').close());
-$('fDel').addEventListener('click', async () => { if (!editF) return; if (editF.att) Att.del(editF.att).catch(() => {}); await Store.del(editF.id); $('dlgFuera').close(); all(); });
+$('fDel').addEventListener('click', async () => { if (!editF) return; const att = editF.att; await Store.del(editF.id); if (att && ![...Store.recs.values()].some(r => r.att === att)) Att.del(att).catch(() => {}); $('dlgFuera').close(); all(); });
 $('fFuera').addEventListener('submit', async ev => {
   ev.preventDefault(); const X = num($('fEur').value), K = num($('fKwh').value);
   if (!$('fDate').value || !(X >= 0)) { msg('fmsg', 'Pon al menos la fecha y el importe.', true); return; }
@@ -298,7 +298,7 @@ function guess(text) {
   for (const p of PROVS) if (T.toLowerCase().includes(p.split(' ')[0].toLowerCase())) { g.proveedor = p; break; }
   return g;
 }
-const PROMPT = 'Extrae los datos de esta factura o recibo de recarga de coche eléctrico (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol, etc.). Devuelve SOLO un objeto JSON con estas claves: proveedor (texto), fecha ("AAAA-MM-DD"), hora ("HH:MM" o null), kwh (número o null), importe (número: total pagado con IVA, en euros), lugar (texto o null). Si hay varias recargas, suma kWh e importes y usa la fecha de la primera. No inventes: usa null si un dato no aparece.';
+const PROMPT = 'Extrae las recargas de coche eléctrico de esta factura, recibo o captura de pantalla (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol, etc.). Devuelve SOLO un objeto JSON: {"recargas": [ {"proveedor": texto, "fecha": "AAAA-MM-DD", "hora": "HH:MM" o null, "kwh": número o null, "importe": número (total pagado con IVA, en euros), "lugar": texto o null} ]}. Una entrada por cada recarga distinta que aparezca. Si es una factura que agrupa varias recargas sin detalle de cada una, devuelve una sola entrada con el total. No inventes: usa null si un dato no aparece. Si el año no aparece, usa ' + new Date().getFullYear() + '.';
 function applyGuess(g) {
   if (g.proveedor) { const p = PROVS.find(x => String(g.proveedor).toLowerCase().includes(x.split(' ')[0].toLowerCase())); $('fProv').value = p || PROVS[PROVS.length - 1]; if (!p && !$('fNote').value) $('fNote').value = String(g.proveedor).slice(0, 60); }
   if (g.fecha && /^\d{4}-\d\d-\d\d$/.test(g.fecha)) $('fDate').value = g.fecha;
@@ -306,16 +306,40 @@ function applyGuess(g) {
   if (+g.importe > 0) $('fEur').value = nf(+g.importe, 2); if (+g.kwh > 0) $('fKwh').value = nf(+g.kwh, 2);
   if (g.lugar && !$('fPlace').value) $('fPlace').value = String(g.lugar).slice(0, 80);
 }
+const asList = j => { if (!j) return []; if (Array.isArray(j)) return j; if (Array.isArray(j.recargas)) return j.recargas; return [j]; };
+const clean = g => Object.fromEntries(Object.entries(g || {}).filter(([, v]) => v !== null && v !== '' && v !== undefined));
 $('fRead').addEventListener('click', async () => {
-  if (!fileF) return; const pdf = /pdf/i.test(fileF.type || fileF.name); $('fRead').disabled = true; msg('fmsg', 'Leyendo…');
+  if (!fileF) return; const pdf = /pdf/i.test(fileF.type || fileF.name); $('fRead').disabled = true; msg('fmsg', 'Leyendo…'); $('fMulti').hidden = true; multi = [];
   try {
-    let g = {};
-    if (pdf) { const text = await pdfText(fileF); g = guess(text);
-      if (L.sample) { try { const j = await L.sample.json(PROMPT + '\n\nTexto de la factura:\n' + text); if (j && typeof j === 'object') g = Object.assign(g, Object.fromEntries(Object.entries(j).filter(([, v]) => v !== null && v !== ''))); } catch (e) { } } }
-    else if (L.sample) g = await L.sample.json(PROMPT, { images: [fileF] }) || {};
-    applyGuess(g); msg('fmsg', 'Revisa los datos antes de guardar.');
+    let list = [];
+    if (pdf) { const text = await pdfText(fileF); const g = guess(text);
+      if (L.sample) { try { list = asList(await L.sample.json(PROMPT + '\n\nTexto del documento:\n' + text)).map(clean); } catch (e) { } }
+      if (!list.length) list = [g]; else if (list.length === 1) list[0] = Object.assign({}, g, list[0]); }
+    else if (L.sample) list = asList(await L.sample.json(PROMPT, { images: [fileF] })).map(clean);
+    list = list.filter(g => g && (+g.importe > 0 || +g.kwh > 0 || g.fecha));
+    if (!list.length) { msg('fmsg', 'No encontré datos de recargas. Rellénalo a mano.', true); }
+    else if (list.length === 1) { applyGuess(list[0]); msg('fmsg', 'Revisa los datos antes de guardar.'); }
+    else showMulti(list);
   } catch (e) { msg('fmsg', 'No pude leerla (' + (e.code || e.message || 'error') + '). Rellénalo a mano.', true); }
   $('fRead').disabled = false;
+});
+const provOf = p => { const x = PROVS.find(v => String(p || '').toLowerCase().includes(v.split(' ')[0].toLowerCase())); return x || PROVS[PROVS.length - 1]; };
+function multiRec(g) { const d = /^\d{4}-\d\d-\d\d$/.test(g.fecha || '') ? g.fecha : ymd(new Date()), t = /^\d\d:\d\d$/.test(g.hora || '') ? g.hora : '00:00', prov = provOf(g.proveedor || $('fProv').value), X = Math.round((+g.importe || 0) * 100) / 100;
+  return { id: 'm' + hash(prov + d + t + X + (+g.kwh || '')), k: 'fuera', src: 'factura', s: d + 'T' + t, eur: X, kwh: +g.kwh > 0 ? +g.kwh : 0, prov, place: String(g.lugar || '').slice(0, 80), note: prov === PROVS[PROVS.length - 1] && g.proveedor ? String(g.proveedor).slice(0, 60) : '' }; }
+function showMulti(list) {
+  multi = list.map(multiRec);
+  $('fMultiList').innerHTML = '<b>' + multi.length + ' recargas encontradas</b>' + multi.map((r, i) => { const dup = Store.recs.has(r.id), s = ld(r.s);
+    return `<label class="mi"><input type="checkbox" data-i="${i}"${dup ? '' : ' checked'}><span><b>${esc(r.prov)}</b> · ${esc(fday(s) + (r.s.endsWith('00:00') ? '' : ', ' + hm(s)))} · <b>${eur(r.eur)}</b>${r.kwh ? ' · ' + nf(r.kwh, 2) + ' kWh' : ''}<span class="meta">${esc(r.place || '')}${dup ? (r.place ? ' · ' : '') + 'ya la tenías' : ''}</span></span></label>`; }).join('');
+  $('fMulti').hidden = false; multiCount(); msg('fmsg', 'Revisa la lista: desmarca las que no quieras.');
+}
+function multiCount() { const n = [...$('fMultiList').querySelectorAll('input:checked')].length; $('fMultiSave').textContent = n ? 'Añadir ' + n + (n === 1 ? ' recarga' : ' recargas') : 'Nada marcado'; $('fMultiSave').disabled = !n; }
+$('fMultiList').addEventListener('change', multiCount);
+$('fMultiSave').addEventListener('click', async () => {
+  const pick = [...$('fMultiList').querySelectorAll('input:checked')].map(c => multi[+c.dataset.i]); if (!pick.length) return;
+  $('fMultiSave').disabled = true;
+  if (fileF) { const aid = 'a' + hash(fileF.name + fileF.size + Date.now()); try { await Att.put(aid, fileF); for (const r of pick) { r.att = aid; r.attName = fileF.name; } } catch (e) { } }
+  try { await Store.putMany(pick); $('dlgFuera').close(); msg('gmsg', 'Añadidas ' + pick.length + ' recargas fuera de casa.'); all(); }
+  catch (e) { msg('fmsg', 'No se pudo guardar: ' + (e.code || e.message || 'error'), true); $('fMultiSave').disabled = false; }
 });
 
 /* ---------- Cargas en casa (manual) ---------- */

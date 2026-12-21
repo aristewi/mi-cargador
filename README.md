@@ -17,7 +17,7 @@ Una web app de un solo archivo (HTML + CSS + JS, sin compilar ni dependencias) p
 
 **Fuera de casa** (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol…)
 - Apunta cada recarga con importe, kWh y lugar, y adjunta la factura en PDF o una foto.
-- Lee las facturas en PDF para rellenar el formulario. Dentro de Claude también lee fotos y entiende mejor los PDF.
+- Lee las facturas en PDF para rellenar el formulario. Dentro de Claude también lee fotos y capturas de pantalla, y si en una captura o factura salen varias recargas, crea una entrada por cada una (puedes desmarcar las que no quieras).
 - Importa el historial en CSV si la app lo da, por ejemplo el de Tesla.
 
 **Resumen**: gasto del mes, €/100 km, €/kWh medio y comparación mes a mes entre casa y fuera.

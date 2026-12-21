@@ -80,3 +80,4 @@ dialog h2{margin-top:0}
 .hint{margin-top:10px;font-size:14px;background:var(--bg);border-radius:12px;padding:10px 12px;border-left:4px solid var(--y)}
 .tag.warn{background:var(--y);color:#111}
 .big2{font-size:28px;font-weight:700;white-space:nowrap}
+.mi{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--con2);color:var(--ink);margin:0;font-size:15px}.mi input{margin-top:2px}.mi .meta{display:block}
