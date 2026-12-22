@@ -4,7 +4,7 @@ Cuánto te cuesta **de verdad** cargar el coche eléctrico, en casa y fuera.
 
 Una web app de un solo archivo (HTML + CSS + JS, sin compilar ni dependencias) pensada para el móvil.
 
-**Pruébala:** https://aristewi.github.io/mi-cargador/
+**Pruébala:** https://aristewi.github.io/mi-cargador/ · **Demostración con datos de ejemplo:** https://aristewi.github.io/mi-cargador/#demo
 
 <p>
 <img src="docs/resumen.jpg" width="200" alt="Resumen del mes con el dial de 24 horas">

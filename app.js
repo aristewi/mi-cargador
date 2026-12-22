@@ -673,9 +673,25 @@ $('moreCasa').addEventListener('click', () => { L.shownC += 15; renderCasa(); })
 /* ---------- Arranque ---------- */
 if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
+/* Demostración: index.html#demo enseña la app con datos de ejemplo y no guarda nada */
+const DEMO = location.hash === '#demo';
+function loadDemo() {
+  Store.mode = 'demo'; Store.saveLocal = () => true; Store.recs = new Map();
+  Store.cfg = Object.assign(DEF_CFG(), { act: 'iber', solo: true, onb: true, app: 'V2C' }); const now = new Date();
+  const ini = new Date(now.getFullYear(), now.getMonth() - 2, 3); Store.cfg.ini = ymd(ini);
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let d = new Date(ini); d < now; d.setDate(d.getDate() + 2 + Math.floor(rnd() * 2))) {
+    const night = rnd() < .7, s = new Date(d); s.setHours(night ? 0 : 19, Math.floor(rnd() * 50), 0, 0); if (s > now) break;
+    const kwh = Math.round((9 + rnd() * 11) * 10) / 10, e = new Date(s.getTime() + kwh / 3.3 * 3600e3);
+    Store.recs.set('d' + ymd(s), { id: 'd' + ymd(s), k: 'casa', src: 'V2C', s: lstr(s), e: lstr(e), kwh }); }
+  const out = [['Zunder', 'Zarautz', 34, 18.9], ['Tesla Supercharger', 'Irun', 42.5, 17.85], ['Ionity', 'Burgos', 40, 27.6], ['Iberdrola', 'Donostia', 22, 11.4], ['Zunder', 'Hernani', 31.2, 16.85]];
+  out.forEach(([prov, place, kwh, eur], i) => { const s = new Date(now - (6 + i * 11) * 864e5); s.setHours(11 + i, 15, 0, 0); Store.recs.set('df' + i, { id: 'df' + i, k: 'fuera', src: 'manual', prov, place, kwh, eur, s: lstr(s) }); });
+  msg('gmsg', 'Demostración con datos de ejemplo: puedes tocar todo, no se guarda nada.');
+}
 function maybeWelcome() { if (!cfg().onb) openWelcome(); }
-Store.loadLocal(); all();
+if (DEMO) loadDemo(); else Store.loadLocal(); all();
 (async () => {
+  if (DEMO) return;
   if (typeof window.claude !== 'object' || !window.claude) { maybeWelcome(); if ((cfg().v2c.key || '').trim()) { await v2cInit(false); setInterval(() => { if (document.visibilityState === 'visible' && L.v2c) v2cLive(); }, 120000); } return; }
   msg('gmsg', 'Conectando con tu cuenta…');
   if (await Store.tryClaude()) msg('gmsg', ''); else msg('gmsg', 'No pude abrir tu almacenamiento en Claude; uso este dispositivo.');
