@@ -305,7 +305,11 @@ $('wTar').innerHTML = '<option value="otra">Otra / no está en la lista</option>
 const wTarSync = () => { $('wOwn').hidden = $('wTar').value !== 'otra'; }; $('wTar').addEventListener('change', wTarSync);
 $('wSolo').addEventListener('change', () => { $('wSoloBox').hidden = !$('wSolo').checked; });
 for (const b of document.querySelectorAll('#dlgWelcome [data-go]')) b.addEventListener('click', () => { for (const s of document.querySelectorAll('.wstep')) s.hidden = s.dataset.s !== b.dataset.go; });
-function openWelcome() { for (const s of document.querySelectorAll('.wstep')) s.hidden = s.dataset.s !== '1'; wTarSync(); $('wIni').value = ymd(new Date()); $('dlgWelcome').showModal(); }
+function openWelcome() { const c = cfg(); for (const s of document.querySelectorAll('.wstep')) s.hidden = s.dataset.s !== '1';
+  $('wApp').value = c.app && HOME_APPS.includes(c.app) ? c.app : HOME_APPS[0];
+  $('wTar').value = c.act !== 'mia' && PRESETS[c.act] ? c.act : 'otra'; const m = c.t.mia; $('wPrice').value = c.act === 'mia' && m && m.e.v !== PRESETS.mia.e.v ? nf((m.tx ? m.e.v : m.e.v * TAX), 4) : '';
+  $('wSolo').checked = !!c.solo; $('wSoloBox').hidden = !c.solo; $('wKw').value = nf(c.kw1 || 3.45, 2); $('wIni').value = c.ini || ymd(iniDate() && !isNaN(iniDate()) ? iniDate() : new Date());
+  $('wCons').value = nf(+c.cons || 16, 1); $('wFuel').value = (c.fuel && c.fuel.type) || 'gasolina'; wTarSync(); $('dlgWelcome').showModal(); }
 $('reWelcome').addEventListener('click', openWelcome);
 $('wDone').addEventListener('click', async () => {
   const c = cfg(), n = v => { const x = num(v); return isFinite(x) ? x : 0; };
@@ -669,7 +673,7 @@ $('moreCasa').addEventListener('click', () => { L.shownC += 15; renderCasa(); })
 /* ---------- Arranque ---------- */
 if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
-function maybeWelcome() { if (cfg().onb) return; if (Store.recs.size) { cfg().onb = true; Store.saveCfg().catch(() => {}); return; } openWelcome(); }
+function maybeWelcome() { if (!cfg().onb) openWelcome(); }
 Store.loadLocal(); all();
 (async () => {
   if (typeof window.claude !== 'object' || !window.claude) { maybeWelcome(); if ((cfg().v2c.key || '').trim()) { await v2cInit(false); setInterval(() => { if (document.visibilityState === 'visible' && L.v2c) v2cLive(); }, 120000); } return; }

@@ -4,6 +4,17 @@ Cuánto te cuesta **de verdad** cargar el coche eléctrico, en casa y fuera.
 
 Una web app de un solo archivo (HTML + CSS + JS, sin compilar ni dependencias) pensada para el móvil.
 
+**Pruébala:** https://aristewi.github.io/mi-cargador/
+
+<p>
+<img src="docs/resumen.jpg" width="200" alt="Resumen del mes con el dial de 24 horas">
+<img src="docs/casa.jpg" width="200" alt="Cargas en casa por horas">
+<img src="docs/anadir.jpg" width="200" alt="Añadir factura, captura, carga o CSV">
+<img src="docs/oscuro.jpg" width="200" alt="Modo oscuro">
+</p>
+
+La primera vez te hace tres preguntas (dónde cargas, tu tarifa y tu coche) y queda lista.
+
 ## Qué hace
 
 **En casa**
