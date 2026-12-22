@@ -28,16 +28,37 @@ Una web app de un solo archivo (HTML + CSS + JS, sin compilar ni dependencias) p
 
 **App instalable (PWA)**: con icono propio, a pantalla completa y funciona sin conexión cuando la abres desde GitHub Pages.
 
+## Funciona en cualquier navegador, no solo en Claude
+
+| Función | En Claude | En la web (GitHub Pages) |
+|---|---|---|
+| V2C: cargas, estado, bloquear, intensidad | Conector V2C | Tu **clave API de V2C** (Ajustes → Conexiones) |
+| V2C: programar «solo valle» | Sí | Desde la app de V2C (la API pública no lo permite) |
+| Leer facturas PDF | Claude | Sí, en el móvil; mejor con clave de Anthropic |
+| Leer fotos y capturas | Claude | Con **clave de Anthropic**, o reconocimiento de texto básico en el propio móvil |
+| CSV de cualquier cargador o app | Sí | Sí |
+
+**Clave API de V2C**: en v2c.cloud → Usuario → API → «Obtener token». La API permite 1000 llamadas al día y da 5 sesiones por consulta, así que la app pide el historial semana a semana (12 semanas la primera vez).
+
+**Si el navegador no deja conectar con V2C (CORS)**, despliega el proxy de `proxy/worker.js` en Cloudflare Workers (plan gratuito):
+1. dash.cloudflare.com → Workers → Create → pega `proxy/worker.js` → Deploy.
+2. Si tu web no es `https://aristewi.github.io`, añade la variable `ALLOWED_ORIGINS` con tu dirección.
+3. En la app, Ajustes → Conexiones → «Proxy para V2C», pega la dirección del worker (`https://….workers.dev`).
+
+El proxy solo reenvía a la API de V2C, solo desde tu web, y no guarda la clave.
+
+**Clave de Anthropic** (opcional): en console.anthropic.com. La app llama directamente a la API desde tu navegador; cada lectura cuesta céntimos.
+
 ## Dónde se guardan los datos
 
 | Cómo la abres | Cargas y gastos | Facturas adjuntas |
 |---|---|---|
-| Web normal (GitHub Pages, tu servidor) | En ese navegador (`localStorage`) | En ese navegador (IndexedDB) |
+| Web normal (GitHub Pages, tu servidor) | En ese navegador (`localStorage`), también las claves API | En ese navegador (IndexedDB) |
 | Como artifact de Claude | En tu cuenta de Claude, privados | En ese dispositivo |
 
 Haz copias de seguridad desde **Ajustes → Copia de seguridad**: es un archivo `.json` que luego puedes restaurar en otro dispositivo. Las facturas adjuntas no van incluidas.
 
-No se envía nada a ningún servidor propio. Fuera de Claude, la única petición externa es la de las fuentes de Google y, si lees un PDF, la descarga de pdf.js desde cdnjs.
+No hay servidor propio. Fuera de Claude, la app solo habla con: Google Fonts, cdnjs (pdf.js) y jsDelivr (Tesseract, para leer fotos sin IA) cuando hacen falta, la API de V2C si pones tu clave, y la API de Anthropic si pones la suya.
 
 ## Publicarla en GitHub Pages
 

@@ -78,8 +78,8 @@
 
 <section id="control" hidden>
   <h2>Control del cargador</h2>
-  <div id="ctlOff" class="card"><b>Solo con V2C dentro de Claude</b>
-    <p class="note">Bloquear, cambiar la intensidad y programar horarios funciona con el conector de V2C cuando abres esta app en Claude. Para Wallbox, Easee, Zaptec, Ohme o Tesla usa su propia app; aquí puedes importar su historial en CSV.</p></div>
+  <div id="ctlOff" class="card"><b>Conecta tu V2C</b>
+    <p class="note">Pon tu clave API de V2C en Ajustes → Conexiones (o abre la app dentro de Claude con el conector de V2C) para ver el estado, bloquear y cambiar la intensidad. Para Wallbox, Easee, Zaptec, Ohme o Tesla usa su propia app; aquí puedes importar su historial en CSV.</p></div>
   <div id="ctlOn" hidden>
     <label for="devSel">Cargador</label><select id="devSel"></select>
     <div class="card"><div class="row"><b>Bloqueo</b><span class="meta" id="lockSt">—</span></div>
@@ -90,6 +90,7 @@
       <div class="btns"><button class="btn pri" id="ampBtn" disabled>Aplicar</button></div></div>
     <div class="card"><div class="row"><b>Horario de carga</b></div><div class="meta" id="sched">—</div>
       <p class="note">«Solo valle»: lunes a viernes de 00:00 a 08:00 y fin de semana entero. Los festivos entre semana el cargador no los sabe.</p>
+      <p class="note" id="schedNote" hidden>Con la clave API, el horario se programa desde la app de V2C (la API pública no lo permite). Dentro de Claude sí se puede desde aquí.</p>
       <div class="btns"><button class="btn y" id="valleBtn" disabled>Solo horas valle</button><button class="btn" id="libreBtn" disabled>Sin restricción</button></div></div>
     <div class="msg" id="cmsg" role="status"></div>
     <div class="btns"><button class="btn" id="refresh">Actualizar</button></div>
@@ -115,6 +116,20 @@
   <p class="note">«Otros €/mes»: servicios extra del contrato, con IVA. Contador (0,02663 €/día) y bono social (0,024688 €/día) se suman solos. Impuestos: eléctrico 5,11 % + IVA 21 % (península).</p>
   <div class="btns"><button class="btn pri" id="save">Guardar</button></div>
   <div class="msg" id="tmsg" role="status"></div>
+
+  <h2>Conexiones</h2>
+  <p class="note" id="connClaude" hidden>Dentro de Claude, V2C usa tu conector y las facturas se leen con Claude: aquí no hace falta nada.</p>
+  <div id="connBox">
+    <label for="vKey">Clave API de V2C (para traer tus cargas y controlar el cargador)</label><input id="vKey" type="password" autocomplete="off" spellcheck="false">
+    <p class="note">Sácala en v2c.cloud → Usuario (arriba a la izquierda) → API → «Obtener token». Se guarda solo en este navegador.</p>
+    <label for="vProxy">Proxy para V2C (opcional)</label><input id="vProxy" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mi-proxy.workers.dev">
+    <p class="note">Solo si el navegador no deja conectar directamente con V2C. En el README está el proxy listo para Cloudflare.</p>
+    <label for="aKey">Clave de Anthropic (opcional, para leer facturas y capturas con IA)</label><input id="aKey" type="password" autocomplete="off" spellcheck="false">
+    <label for="aModel">Modelo</label><select id="aModel"><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recomendado)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más barato)</option></select>
+    <p class="note">Sin clave, la app lee los PDF y hace un reconocimiento de texto básico de las fotos en el propio móvil. Con clave acierta mucho más y separa listas de recargas. Cada lectura cuesta céntimos en tu cuenta de Anthropic (console.anthropic.com).</p>
+    <div class="btns"><button class="btn pri" id="connSave">Guardar y probar</button></div>
+    <div class="msg" id="kmsg" role="status"></div>
+  </div>
 
   <h2>Tus datos</h2>
   <p class="note" id="where"></p>

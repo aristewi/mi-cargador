@@ -17,7 +17,7 @@ const PRESETS = {
 };
 const PROVS = ['Zunder', 'Tesla Supercharger', 'Ionity', 'Iberdrola', 'Endesa X Way', 'Repsol (Waylet)', 'Plenitude', 'Wenea', 'Electromaps', 'Atlante', 'Fastned', 'Electrolinera / otro'];
 const HOME_APPS = ['V2C', 'Wallbox', 'Easee', 'Zaptec', 'Ohme', 'Tesla Wall Connector', 'Pod Point', 'Circontrol', 'Otro cargador'];
-const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: true, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '' }, hide: [] });
+const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: true, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '', key: '', proxy: '' }, ai: { key: '', model: 'claude-sonnet-5-5' }, hide: [] });
 const FUEL = { gasolina: { n: 'gasolina', l100: 6.5, eur: 1.44 }, diesel: { n: 'diésel', l100: 5.5, eur: 1.61 } };
 
 /* ---------- Utilidades ---------- */
@@ -221,6 +221,7 @@ function renderCtl() {
   $('ctlOff').hidden = L.v2c; $('ctlOn').hidden = !L.v2c; if (!L.v2c) return;
   $('devSel').innerHTML = L.devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.tag || d.deviceId)}</option>`).join(''); $('devSel').value = cfg().v2c.dev;
   const s = L.status; for (const id of ['lockBtn', 'ampBtn', 'valleBtn', 'libreBtn']) $(id).disabled = !s;
+  const canS = !!(drv() && drv().schedule); $('valleBtn').hidden = $('libreBtn').hidden = !canS; $('schedNote').hidden = canS;
   if (!s) { $('lockSt').textContent = 'Sin datos'; $('sched').textContent = '—'; return; }
   const lk = String(s.locked) === '1'; $('lockSt').textContent = lk ? 'Bloqueado' : 'Desbloqueado'; $('lockBtn').textContent = lk ? 'Desbloquear' : 'Bloquear';
   const a = $('amp'); a.max = +s.max_car_int_fb || 32; if (!a.dataset.touched) a.value = +s.max_car_int || +s.intensity || 16; ampTxt();
@@ -239,6 +240,8 @@ function fillAjustes() {
   $('ini').value = c.ini || ''; $('kw1').value = c.kw1; $('kw2').value = c.kw2; $('ext').value = c.ext; $('solo').checked = !!c.solo; $('cons').value = c.cons; const fu = c.fuel || FUEL.gasolina; $('fuT').value = fu.type || 'gasolina'; $('fuL').value = fu.l100; $('fuE').value = fu.eur;
   $('where').textContent = Store.mode === 'claude' ? 'Tus cargas y gastos se guardan en tu cuenta de Claude (privados). Las facturas adjuntas (PDF/foto) se quedan en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Haz copias de seguridad de vez en cuando.';
   $('moveLocal').hidden = !(Store.mode === 'claude' && Store.localOnly && Store.localOnly.length);
+  $('vKey').value = c.v2c.key || ''; $('vProxy').value = c.v2c.proxy || ''; $('aKey').value = (c.ai && c.ai.key) || ''; $('aModel').value = (c.ai && c.ai.model) || 'claude-sonnet-5-5';
+  $('connBox').hidden = !!L.mcp; $('connClaude').hidden = !L.mcp;
 }
 function all() { renderHero(); renderResumen(); renderCasa(); renderFuera(); renderCtl(); }
 
@@ -267,7 +270,7 @@ async function viewAtt(id) {
   } catch (e) { msg('fmsg', 'No se pudo abrir la factura.', true); }
 }
 $('fFile').addEventListener('change', () => { fileF = $('fFile').files[0] || null; const pdf = fileF && /pdf/i.test(fileF.type || fileF.name);
-  $('fReadBox').hidden = !fileF || !(pdf || (L.sample && L.sampleImg)); msg('fmsg', fileF && !pdf && !(L.sample && L.sampleImg) ? 'Se guardará la foto; los datos, a mano.' : ''); });
+  $('fReadBox').hidden = !fileF; msg('fmsg', ''); });
 $('fCancel').addEventListener('click', () => $('dlgFuera').close());
 $('fDel').addEventListener('click', async () => { if (!editF) return; const att = editF.att; await Store.del(editF.id); if (att && ![...Store.recs.values()].some(r => r.att === att)) Att.del(att).catch(() => {}); $('dlgFuera').close(); all(); });
 $('fFuera').addEventListener('submit', async ev => {
@@ -308,19 +311,44 @@ function applyGuess(g) {
 }
 const asList = j => { if (!j) return []; if (Array.isArray(j)) return j; if (Array.isArray(j.recargas)) return j.recargas; return [j]; };
 const clean = g => Object.fromEntries(Object.entries(g || {}).filter(([, v]) => v !== null && v !== '' && v !== undefined));
+/* Lectores: Claude (dentro de Claude) → tu clave de Anthropic → gratis en el móvil (texto del PDF / OCR de la foto) */
+const b64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(f); });
+const jsonIn = t => { const m = String(t || '').match(/\{[\s\S]*\}|\[[\s\S]*\]/); if (!m) return null; try { return JSON.parse(m[0]); } catch (e) { return null; } };
+async function readAnthropic(file, pdf) {
+  const key = (cfg().ai && cfg().ai.key || '').trim(), data = await b64(file);
+  const src = { type: 'base64', media_type: pdf ? 'application/pdf' : (file.type || 'image/jpeg'), data };
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: cfg().ai.model || 'claude-sonnet-5-5', max_tokens: 2000, messages: [{ role: 'user', content: [{ type: pdf ? 'document' : 'image', source: src }, { type: 'text', text: PROMPT }] }] }) });
+  const o = await r.json().catch(() => ({})); if (!r.ok) throw new ApiErr('ai', (o.error && o.error.message) || ('HTTP ' + r.status));
+  return jsonIn((o.content || []).map(c => c.text || '').join('\n'));
+}
+async function ocr(file) {
+  if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const w = await window.Tesseract.createWorker('spa'); try { const r = await w.recognize(file); return r.data.text || ''; } finally { w.terminate(); }
+}
+function guessMany(text) { // listas de historial: una recarga por cada importe, con la última fecha vista
+  const out = []; let fecha = null, hora = null;
+  for (const ln of String(text).split(/\n/)) { const g = guess(ln); if (g.fecha) fecha = g.fecha; const h = ln.match(/\b(\d{1,2}):(\d\d)\b/); if (h) hora = p2(h[1]) + ':' + h[2];
+    const e = ln.match(/(\d{1,4}[.,]\d{2})\s*(?:€|eur)/i); if (e && fecha) { out.push({ fecha, hora, importe: num(e[1]), kwh: g.kwh || null }); hora = null; }
+    else if (g.kwh && out.length && !out[out.length - 1].kwh) out[out.length - 1].kwh = g.kwh; }
+  return out;
+}
 $('fRead').addEventListener('click', async () => {
-  if (!fileF) return; const pdf = /pdf/i.test(fileF.type || fileF.name); $('fRead').disabled = true; msg('fmsg', 'Leyendo…'); $('fMulti').hidden = true; multi = [];
+  if (!fileF) return; const pdf = /pdf/i.test(fileF.type || fileF.name); $('fRead').disabled = true; $('fMulti').hidden = true; multi = [];
   try {
     let list = [];
-    if (pdf) { const text = await pdfText(fileF); const g = guess(text);
-      if (L.sample) { try { list = asList(await L.sample.json(PROMPT + '\n\nTexto del documento:\n' + text)).map(clean); } catch (e) { } }
-      if (!list.length) list = [g]; else if (list.length === 1) list[0] = Object.assign({}, g, list[0]); }
-    else if (L.sample) list = asList(await L.sample.json(PROMPT, { images: [fileF] })).map(clean);
+    if (L.sample) { msg('fmsg', 'Leyendo con Claude…');
+      if (pdf) { const text = await pdfText(fileF); const g = guess(text); try { list = asList(await L.sample.json(PROMPT + '\n\nTexto del documento:\n' + text)).map(clean); } catch (e) { } if (!list.length) list = [g]; else if (list.length === 1) list[0] = Object.assign({}, g, list[0]); }
+      else list = asList(await L.sample.json(PROMPT, { images: [fileF] })).map(clean); }
+    else if (cfg().ai && (cfg().ai.key || '').trim()) { msg('fmsg', 'Leyendo con tu clave de Anthropic…'); list = asList(await readAnthropic(fileF, pdf)).map(clean); }
+    else { msg('fmsg', pdf ? 'Leyendo el PDF…' : 'Leyendo la foto en el móvil (la primera vez tarda un poco)…');
+      const text = pdf ? await pdfText(fileF) : await ocr(fileF), many = guessMany(text);
+      list = many.length > 1 ? many : [Object.assign(guess(text), many[0] || {})]; }
     list = list.filter(g => g && (+g.importe > 0 || +g.kwh > 0 || g.fecha));
-    if (!list.length) { msg('fmsg', 'No encontré datos de recargas. Rellénalo a mano.', true); }
-    else if (list.length === 1) { applyGuess(list[0]); msg('fmsg', 'Revisa los datos antes de guardar.'); }
+    if (!list.length) msg('fmsg', 'No encontré datos de recargas. Rellénalo a mano.', true);
+    else if (list.length === 1) { applyGuess(list[0]); msg('fmsg', 'Revisa los datos antes de guardar.' + (!L.sample && !(cfg().ai && cfg().ai.key) ? ' Lectura básica: con una clave de Anthropic en Ajustes acierta mucho más.' : '')); }
     else showMulti(list);
-  } catch (e) { msg('fmsg', 'No pude leerla (' + (e.code || e.message || 'error') + '). Rellénalo a mano.', true); }
+  } catch (e) { msg('fmsg', 'No pude leerla (' + (e.code === 'ai' ? 'Anthropic: ' + e.message : (e.code || e.message || 'error')) + '). Rellénalo a mano.', true); }
   $('fRead').disabled = false;
 });
 const provOf = p => { const x = PROVS.find(v => String(p || '').toLowerCase().includes(v.split(' ')[0].toLowerCase())); return x || PROVS[PROVS.length - 1]; };
@@ -435,12 +463,17 @@ $('fCsv').addEventListener('submit', async ev => { ev.preventDefault(); const ne
   try { await Store.putMany(news); $('dlgCsv').close(); msg('gmsg', 'Importadas ' + news.length + (csv.kind === 'casa' ? ' cargas en casa.' : ' cargas fuera.')); all(); }
   catch (e) { msg('vmsg', 'No se pudo guardar: ' + (e.code || e.message), true); $('csvGo').disabled = false; } });
 
-/* ---------- V2C (conector de Claude) ---------- */
+/* ---------- V2C: conector de Claude (MCP) o API REST de V2C Cloud con tu clave ---------- */
+const V2C_BASE = 'https://v2c.cloud/kong/v2c_service';
+class ApiErr extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 function errMsg(e) { const c = e && e.code, m = String(e && e.message || '');
-  if (c === 'tool_error' && /401|unauthori|auth_required|expirad/i.test(m)) return 'Tu sesión de V2C ha caducado: en claude.ai → Ajustes → Conectores, vuelve a conectar V2C.';
+  if (c === 'api_auth' || (c === 'tool_error' && /401|unauthori|auth_required|expirad/i.test(m))) return L.drv === 'api' ? 'V2C no acepta tu clave API. Genera otra en v2c.cloud → Usuario → API y pégala en Ajustes.' : 'Tu sesión de V2C ha caducado: en claude.ai → Ajustes → Conectores, vuelve a conectar V2C.';
   switch (c) {
+    case 'api_net': return 'El navegador no deja hablar directamente con V2C (CORS) o no hay conexión. Pon en Ajustes la dirección de tu proxy (ver README) o usa la app dentro de Claude.';
+    case 'api_limit': return 'Has llegado al límite diario de llamadas de la API de V2C (1000). Vuelve a probar mañana.';
+    case 'api_http': return 'V2C respondió con un error: ' + m.slice(0, 120);
     case 'needs_reauth': return 'Vuelve a conectar V2C en claude.ai → Ajustes → Conectores.';
-    case 'server_not_connected': case 'server_not_found': return 'Para datos en directo, añade el conector V2C en claude.ai → Ajustes → Conectores.';
+    case 'server_not_connected': case 'server_not_found': return 'Para datos en directo, añade el conector V2C en claude.ai → Ajustes → Conectores, o pon tu clave API de V2C en Ajustes.';
     case 'selection_required': return 'Elige qué conector V2C usar en el aviso de claude.ai.';
     case 'not_in_manifest': case 'approval_required': case 'consent_required': return 'Falta tu permiso para usar V2C. Pulsa «Traer de V2C» y acéptalo.';
     case 'blocked_by_policy': return 'Tu organización no permite usar V2C desde aquí.';
@@ -448,39 +481,79 @@ function errMsg(e) { const c = e && e.code, m = String(e && e.message || '');
     case 'tool_error': return 'V2C devolvió un error: ' + m.slice(0, 140);
     default: return 'No se pudo hablar con V2C (' + (c || 'error') + ').'; } }
 const call = async (tool, input) => { const r = await L.mcp.callTool(V2C, tool, input); let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { } } return p; };
+async function api(method, path, params) {
+  const key = (cfg().v2c.key || '').trim(); if (!key) throw new ApiErr('api_auth', 'sin clave');
+  const base = (cfg().v2c.proxy || '').trim().replace(/\/+$/, '') || V2C_BASE, qs = new URLSearchParams(params || {}).toString();
+  let r; try { r = await fetch(base + path + (qs ? '?' + qs : ''), { method, headers: { apikey: key } }); } catch (e) { throw new ApiErr('api_net', e.message); }
+  if (r.status === 401 || r.status === 403) throw new ApiErr('api_auth', 'HTTP ' + r.status);
+  if (r.status === 429) throw new ApiErr('api_limit', 'HTTP 429');
+  const t = await r.text(); if (!r.ok) throw new ApiErr('api_http', 'HTTP ' + r.status + ' ' + t);
+  try { return JSON.parse(t); } catch (e) { return t; }
+}
+const pick = (o, ks) => { for (const k of ks) if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; };
+/* Un "driver" por forma de conectar: mismas funciones para el resto de la app */
+const DRV = {
+  mcp: {
+    devices: async () => ((await call('list_chargers', {})) || {}).chargers || [],
+    status: d => call('get_charger_status', { deviceId: d }),
+    current: d => call('get_current_charge_session', { deviceId: d }),
+    async sessions(d) { let off = 0, got = []; for (let pg = 0; pg < 20; pg++) { const r = await call('get_charger_statistics', { deviceIds: [d], limit: 50, offset: off }); const a = (r && r.sessions) || []; got = got.concat(a); if (!r || !r.hasMore || !a.length) break; off += a.length; } return got; },
+    lock: (d, on) => call(on ? 'lock_charger' : 'unlock_charger', { deviceId: d }),
+    maxAmp: (d, A) => call('set_charge_intensity', { deviceId: d, maxCarIntensity: A }),
+    schedule: async (d, valle) => { if (valle) { await call('set_charging_schedule', { deviceId: d, timerId: '0', daysOfWeek: '12345', timeStart: '00:00', timeEnd: '08:00', enable: true }); await call('set_charging_schedule', { deviceId: d, timerId: '1', daysOfWeek: '67', timeStart: '00:00', timeEnd: '23:59', enable: true }); }
+      else { await call('set_charging_schedule', { deviceId: d, timerId: '0', daysOfWeek: '1234567', timeStart: '00:00', timeEnd: '23:59', enable: true }); await call('set_charging_schedule', { deviceId: d, timerId: '1', daysOfWeek: '8', timeStart: '00:00', timeEnd: '00:00', enable: false }); } }
+  },
+  api: {
+    async devices() { const r = await api('GET', '/pairings/me'); const a = Array.isArray(r) ? r : (r && (r.pairings || r.data || r.devices)) || [];
+      return a.map(p => ({ deviceId: String(pick(p, ['deviceId', 'device_id', 'id']) || ''), tag: pick(p, ['tag', 'name', 'alias']) })).filter(p => p.deviceId); },
+    status: d => api('GET', '/device/reported', { deviceId: d }),
+    current: d => api('POST', '/thirdparty/device/currentstatecharge', { deviceId: d }),
+    async sessions(d) { // la API da 5 sesiones por consulta: se pide semana a semana, 12 semanas atrás la primera vez y 2 después
+      const out = [], now = new Date(), weeks = Store.recs.size && [...Store.recs.values()].some(r => r.v2c) ? 2 : 12;
+      for (let w = 0; w < weeks; w++) { const b = new Date(now - w * 7 * 864e5), a = new Date(b - 7 * 864e5);
+        const r = await api('GET', '/stadistic/device', { deviceId: d, chargeDateStart: ymd(a), chargeDateEnd: ymd(b) }); const arr = Array.isArray(r) ? r : (r && (r.sessions || r.data)) || []; out.push(...arr); }
+      return out; },
+    lock: (d, on) => api('POST', '/device/locked', { deviceId: d, value: on ? 1 : 0 }),
+    maxAmp: (d, A) => api('POST', '/device/max_car_int', { deviceId: d, value: A }),
+    schedule: null
+  }
+};
 const dev = () => cfg().v2c.dev;
+const drv = () => DRV[L.drv];
+function pickDriver() { L.drv = L.mcp ? 'mcp' : ((cfg().v2c.key || '').trim() ? 'api' : null); return L.drv; }
 async function v2cInit(manual) {
-  if (!L.mcp) return;
-  try { const r = await call('list_chargers', {}); L.devs = (r && r.chargers) || []; if (!L.devs.length) { msg('gmsg', 'Tu cuenta de V2C no tiene cargadores.'); return; }
+  if (!pickDriver()) { if (manual) msg('gmsg', 'Para traer las cargas de V2C, pon tu clave API de V2C en Ajustes (o abre la app dentro de Claude).', true); return; }
+  try { L.devs = await drv().devices(); if (!L.devs.length) { msg('gmsg', 'Tu cuenta de V2C no tiene cargadores.'); return; }
     if (!L.devs.some(d => d.deviceId === dev())) { cfg().v2c.dev = L.devs[0].deviceId; await Store.saveCfg(); }
     L.v2c = true; $('syncV2C').hidden = false; await v2cLive(); await v2cSync(); }
   catch (e) { $('syncV2C').hidden = false; if (manual || !['server_not_connected', 'server_not_found', 'not_in_manifest'].includes(e && e.code)) msg('gmsg', errMsg(e), true); }
   all();
 }
 async function v2cLive() { if (!L.v2c) return;
-  try { L.status = await call('get_charger_status', { deviceId: dev() }); L.cur = String(L.status.charge_state) === '2' ? await call('get_current_charge_session', { deviceId: dev() }) : null; }
+  try { const st = await drv().status(dev()); L.status = (st && (st.reported || st.state || st.data)) && typeof (st.reported || st.state || st.data) === 'object' ? (st.reported || st.state || st.data) : st;
+    L.cur = String(L.status && L.status.charge_state) === '2' ? await drv().current(dev()) : null; }
   catch (e) { msg('gmsg', errMsg(e), true); } renderHero(); renderCtl(); }
 async function v2cSync() {
-  let off = 0, got = [];
-  for (let pg = 0; pg < 20; pg++) { const r = await call('get_charger_statistics', { deviceIds: [dev()], limit: 50, offset: off }); const a = (r && r.sessions) || []; got = got.concat(a); if (!r || !r.hasMore || !a.length) break; off += a.length; }
-  const recs = got.filter(s => s.finished !== false && s.startChargeDate).map(s => ({ id: 'v' + String(s.id).replace(/\W/g, ''), k: 'casa', src: 'V2C', v2c: true, s: pDate(s.startChargeDate), e: pDate(s.endChargeDate) || '',
-    kwh: +s.energy || 0, h: String(s.energyByHour || '').split('|').map(Number).filter(x => isFinite(x)) })).filter(r => r.s && r.kwh > 0 && !cfg().hide.includes(r.id));
+  const got = await drv().sessions(dev());
+  const recs = got.filter(s => s && s.finished !== false && pick(s, ['startChargeDate', 'start', 'datetime'])).map(s => ({ id: 'v' + String(pick(s, ['id', 'idCharge']) || hash(JSON.stringify(s))).replace(/\W/g, ''), k: 'casa', src: 'V2C', v2c: true,
+    s: pDate(pick(s, ['startChargeDate', 'start', 'datetime'])), e: pDate(pick(s, ['endChargeDate', 'end'])) || '', kwh: +pick(s, ['energy', 'kwh']) || 0,
+    h: String(s.energyByHour || '').split('|').map(Number).filter(x => isFinite(x)) })).filter(r => r.s && r.kwh > 0 && !cfg().hide.includes(r.id));
   const changed = recs.filter(r => { const o = Store.recs.get(r.id); return !o || o.kwh !== r.kwh || o.e !== r.e; });
   if (changed.length) await Store.putMany(changed);
   msg('gmsg', 'V2C al día · ' + hm(new Date()) + (changed.length ? ' · ' + changed.length + ' cargas nuevas' : ''));
 }
 async function act(btn, fn, ok) { btn.disabled = true; msg('cmsg', 'Enviando al cargador…');
   try { await fn(); msg('cmsg', ok); await v2cLive(); }
-  catch (e) { msg('cmsg', (e && ['server_unavailable', 'upstream_error'].includes(e.code) ? 'No sé si llegó la orden; revisa el estado antes de repetir. ' : '') + errMsg(e), true); }
+  catch (e) { msg('cmsg', (e && ['server_unavailable', 'upstream_error', 'api_net'].includes(e.code) ? 'No sé si llegó la orden; revisa el estado antes de repetir. ' : '') + errMsg(e), true); }
   btn.disabled = false; }
 $('syncV2C').addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; msg('gmsg', 'Trayendo cargas de V2C…'); if (!L.v2c) await v2cInit(true); else { try { await v2cLive(); await v2cSync(); } catch (er) { msg('gmsg', errMsg(er), true); } all(); } b.disabled = false; });
 $('refresh').addEventListener('click', () => v2cLive());
 $('devSel').addEventListener('change', async () => { cfg().v2c.dev = $('devSel').value; await Store.saveCfg(); L.status = null; await v2cLive(); });
 $('amp').addEventListener('input', () => { $('amp').dataset.touched = 1; ampTxt(); });
-$('lockBtn').addEventListener('click', e => { const lk = L.status && String(L.status.locked) === '1'; act(e.currentTarget, () => call(lk ? 'unlock_charger' : 'lock_charger', { deviceId: dev() }), lk ? 'Cargador desbloqueado.' : 'Cargador bloqueado.'); });
-$('ampBtn').addEventListener('click', e => { const A = +$('amp').value; act(e.currentTarget, () => call('set_charge_intensity', { deviceId: dev(), maxCarIntensity: A }), 'Intensidad máxima: ' + A + ' A.').then(() => delete $('amp').dataset.touched); });
-$('valleBtn').addEventListener('click', e => act(e.currentTarget, async () => { await call('set_charging_schedule', { deviceId: dev(), timerId: '0', daysOfWeek: '12345', timeStart: '00:00', timeEnd: '08:00', enable: true }); await call('set_charging_schedule', { deviceId: dev(), timerId: '1', daysOfWeek: '67', timeStart: '00:00', timeEnd: '23:59', enable: true }); }, 'Listo: solo cargará en horas valle.'));
-$('libreBtn').addEventListener('click', e => act(e.currentTarget, async () => { await call('set_charging_schedule', { deviceId: dev(), timerId: '0', daysOfWeek: '1234567', timeStart: '00:00', timeEnd: '23:59', enable: true }); await call('set_charging_schedule', { deviceId: dev(), timerId: '1', daysOfWeek: '8', timeStart: '00:00', timeEnd: '00:00', enable: false }); }, 'Listo: cargará a cualquier hora.'));
+$('lockBtn').addEventListener('click', e => { const lk = L.status && String(L.status.locked) === '1'; act(e.currentTarget, () => drv().lock(dev(), !lk), lk ? 'Cargador desbloqueado.' : 'Cargador bloqueado.'); });
+$('ampBtn').addEventListener('click', e => { const A = +$('amp').value; act(e.currentTarget, () => drv().maxAmp(dev(), A), 'Intensidad máxima: ' + A + ' A.').then(() => delete $('amp').dataset.touched); });
+$('valleBtn').addEventListener('click', e => act(e.currentTarget, () => drv().schedule(dev(), true), 'Listo: solo cargará en horas valle.'));
+$('libreBtn').addEventListener('click', e => act(e.currentTarget, () => drv().schedule(dev(), false), 'Listo: cargará a cualquier hora.'));
 
 /* ---------- Ajustes ---------- */
 $('fuT').addEventListener('change', () => { const f = FUEL[$('fuT').value]; $('fuL').value = f.l100; $('fuE').value = f.eur; });
@@ -490,6 +563,12 @@ $('save').addEventListener('click', async () => {
   t.n = $('tName').value.trim() || t.n; t.e = { p: n('eP'), l: n('eL'), v: n('eV') }; t.pt = { p1: n('p1'), p2: n('p2') }; t.d = n('dto'); t.tx = $('tax').checked;
   const c = cfg(); c.ini = $('ini').value || ''; c.kw1 = n('kw1') || 3.45; c.kw2 = n('kw2') || c.kw1; c.ext = n('ext'); c.solo = $('solo').checked; c.cons = n('cons') || 16; c.fuel = { type: $('fuT').value, l100: n('fuL') || FUEL[$('fuT').value].l100, eur: n('fuE') || FUEL[$('fuT').value].eur };
   try { await Store.saveCfg(); msg('tmsg', 'Guardado.'); } catch (e) { msg('tmsg', 'No se pudo guardar.', true); } fillAjustes(); all(); });
+$('connSave').addEventListener('click', async () => {
+  const c = cfg(); c.v2c.key = $('vKey').value.trim(); c.v2c.proxy = $('vProxy').value.trim(); c.ai = { key: $('aKey').value.trim(), model: $('aModel').value };
+  await Store.saveCfg(); msg('kmsg', 'Guardado. Probando V2C…'); L.v2c = false; L.status = null;
+  if (!c.v2c.key) { msg('kmsg', 'Guardado.'); all(); return; }
+  try { pickDriver(); const d = await drv().devices(); msg('kmsg', d.length ? 'V2C conectado: ' + d.map(x => x.tag || x.deviceId).join(', ') + '. Trayendo cargas…' : 'La clave funciona, pero no hay cargadores en tu cuenta.'); if (d.length) { await v2cInit(true); msg('kmsg', 'V2C conectado: ' + d.map(x => x.tag || x.deviceId).join(', ') + '.'); } }
+  catch (e) { msg('kmsg', errMsg(e), true); } });
 $('tNew').addEventListener('click', async () => { const id = 't' + Date.now().toString(36); cfg().t[id] = Object.assign(JSON.parse(JSON.stringify(tar())), { n: 'Nueva tarifa' }); cfg().act = id; await Store.saveCfg(); fillAjustes(); $('tName').focus(); $('tName').select(); });
 $('tDel').addEventListener('click', async () => { const ks = Object.keys(cfg().t); if (ks.length < 2) return; delete cfg().t[cfg().act]; cfg().act = Object.keys(cfg().t)[0]; await Store.saveCfg(); fillAjustes(); all(); msg('tmsg', 'Tarifa borrada.'); });
 
@@ -523,7 +602,7 @@ if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'ht
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
 Store.loadLocal(); all();
 (async () => {
-  if (typeof window.claude !== 'object' || !window.claude) { msg('gmsg', 'Modo local: tus datos se guardan en este navegador.'); return; }
+  if (typeof window.claude !== 'object' || !window.claude) { msg('gmsg', 'Modo local: tus datos se guardan en este navegador.'); if ((cfg().v2c.key || '').trim()) { await v2cInit(false); setInterval(() => { if (document.visibilityState === 'visible' && L.v2c) v2cLive(); }, 120000); } return; }
   msg('gmsg', 'Conectando con tu cuenta…');
   if (await Store.tryClaude()) msg('gmsg', ''); else msg('gmsg', 'No pude abrir tu almacenamiento en Claude; uso este dispositivo.');
   fillAjustes(); all();
