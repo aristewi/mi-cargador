@@ -1,0 +1,10 @@
+.*
+node_modules
+server
+test
+docs
+proxy
+*.md
+LICENSE
+wrangler.jsonc
+package*.json

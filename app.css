@@ -1,5 +1,5 @@
-/* Mi cargador
 [hidden]{display:none!important}
+/* Mi cargador
    Idea: el reloj de tarifas. Las horas baratas son azul noche, las caras ámbar de mediodía.
    Ese azul y ese ámbar solo significan "barato" y "caro"; el resto es pizarra y papel frío.
    Tipografía: Instrument Sans, cifras tabulares. Una sola pieza llamativa: el dial de 24 h. */
@@ -147,3 +147,11 @@ dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(
 @media(max-width:380px){.g3{grid-template-columns:minmax(0,1fr)}.pill span:last-child{max-width:7em;overflow:hidden;text-overflow:ellipsis}}
 .it>span:nth-child(2){display:flex;flex-direction:column;min-width:0}.it .t,.it .s{display:block}.it .a{display:block}
 .it .s .flag{margin-left:6px}
+
+/* Factura de la luz */
+.luzc{width:100%;margin-top:14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--ink);font:500 16px var(--ff);cursor:pointer}
+.luzc small{display:block;color:var(--mut);font-size:14px;font-weight:400}.luzc b{font-weight:600}
+.hero.one{grid-template-columns:minmax(0,1fr)}
+.offers small{display:block;color:var(--mut);font-size:13px}.offers a{color:var(--cheap)}
+a.btn{text-decoration:none}
+#devSel{margin-bottom:12px}.panel input+.btn,.panel .g2+.btn,.panel .meta+.btn,.panel .warn+.btn,#gwUrl+.btn{margin-top:10px}#connBox h3{margin-top:22px}

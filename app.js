@@ -16,8 +16,8 @@ const PRESETS = {
   octopus: { n: 'Octopus Go', tx: true, e: { p: .382, l: .382, v: .139 }, pt: { p1: .1184, p2: .0986 }, d: 0 }
 };
 const PROVS = ['Zunder', 'Tesla Supercharger', 'Ionity', 'Iberdrola', 'Endesa X Way', 'Repsol (Waylet)', 'Plenitude', 'Wenea', 'Electromaps', 'Atlante', 'Fastned', 'Electrolinera / otro'];
-const HOME_APPS = ['V2C', 'Wallbox', 'Easee', 'Zaptec', 'Ohme', 'Tesla Wall Connector', 'Pod Point', 'Circontrol', 'Otro cargador'];
-const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: false, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '', key: '', proxy: '' }, ai: { key: '', model: 'claude-sonnet-5-5' }, hide: [] });
+const HOME_APPS = ['V2C', 'Wallbox', 'Easee', 'Zaptec', 'Ohme', 'Tesla Wall Connector', 'Pod Point', 'Circontrol', 'go-e', 'OCPP', 'Otro cargador'];
+const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: false, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '', key: '', proxy: '' }, ai: { key: '', model: 'claude-sonnet-5-5' }, hide: [], gw: '', conns: [], dev: '' });
 const FUEL = { gasolina: { n: 'gasolina', l100: 6.5, eur: 1.44 }, diesel: { n: 'diésel', l100: 5.5, eur: 1.61 } };
 
 /* ---------- Utilidades ---------- */
@@ -125,7 +125,7 @@ function fixDays(key) { const [y, m] = key.split('-').map(Number), now = new Dat
 function months(t = tar()) {
   const M = {}, get = k => M[k] = M[k] || { k, casa: [], fuera: [], ck: 0, ce: 0, fk: 0, fe: 0 };
   get(mk(new Date()));
-  for (const r of Store.recs.values()) { if (cfg().hide.includes(r.id)) continue; const o = get(mk(ld(r.s)));
+  for (const r of Store.recs.values()) { if (r.k === 'luz' || cfg().hide.includes(r.id)) continue; const o = get(mk(ld(r.s)));
     if (r.k === 'casa') { o.casa.push(r); o.ck += +r.kwh || 0; o.ce += eCost(r, t); o.vs = (o.vs || 0) + vSave(r, t); } else { o.fuera.push(r); o.fk += +r.kwh || 0; o.fe += +r.eur || 0; } }
   for (const k in M) { const o = M[k]; o.fix = cfg().solo ? fixDay(t) * fixDays(k) : 0; o.tot = o.ce + o.fix + o.fe; o.kwh = o.ck + o.fk; o.pk = o.kwh ? o.tot / o.kwh : 0; o.fuel = fuelOf(o.kwh); o.sv = o.fuel - o.tot; o.vs = o.vs || 0; }
   return M;
@@ -133,8 +133,10 @@ function months(t = tar()) {
 const realCasa = (r, M) => { const o = M[mk(ld(r.s))], ec = eCost(r, tar()); return { ec, fx: o && o.ck ? o.fix * (+r.kwh || 0) / o.ck : 0 }; };
 const listOf = k => [...Store.recs.values()].filter(r => r.k === k && !cfg().hide.includes(r.id)).sort((a, b) => ld(b.s) - ld(a.s));
 
-/* ---------- Estado en directo (V2C) ---------- */
-const L = { mcp: null, sample: null, v2c: false, devs: [], status: null, cur: null, shownC: 15, shownF: 15 };
+/* ---------- Estado en directo ---------- */
+const L = { mcp: null, sample: null, on: false, gw: null, drvs: [], devs: [], status: null, shownC: 15, shownF: 15 };
+const ST_TXT = { libre: 'Cargador libre', enchufado: 'Coche enchufado', espera: 'Esperando para cargar', cargando: 'Cargando', pausa: 'En pausa', fin: 'Carga terminada', error: 'Avería en el cargador' };
+const charging = () => !!L.status && L.status.st === 'cargando';
 
 /* ---------- Pintar ---------- */
 function bestValle(o) { if (!o || !o.ck) return null; const cur = o.ce + o.fix; let best = null;
@@ -145,7 +147,7 @@ const curMonth = () => L.month || mk(new Date());
 const EMPTY = k => ({ k, casa: [], fuera: [], ck: 0, ce: 0, fk: 0, fe: 0, fix: 0, tot: 0, kwh: 0, pk: 0, fuel: 0, sv: 0, vs: 0 });
 const PER_TXT = { v: 'barata', l: 'media', p: 'cara' };
 function lastBars() { const now = new Date(), bars = new Array(24).fill(0); let lbl = '', live = false;
-  if (L.status && String(L.status.charge_state) === '2' && L.cur) { const sec = +L.cur.seconds || 0, E = +L.cur.energy || 0, n = Math.max(1, Math.ceil(sec / 3600)); live = true;
+  if (charging() && L.status.kwh > 0) { const sec = L.status.secs, E = L.status.kwh, n = Math.max(1, Math.ceil(sec / 3600)); live = true;
     for (let i = 0; i < n; i++) { const d = new Date(now - i * 3600e3); if (ymd(d) === ymd(now)) bars[d.getHours()] += E / n; } lbl = 'la carga de ahora'; }
   else { const last = listOf('casa')[0]; if (last) { for (const h of hoursOf(last)) bars[h.d.getHours()] += h.k; const s = ld(last.s); lbl = 'tu última carga (' + fday(s) + ', ' + hm(s) + ')'; } }
   return { bars, lbl, live }; }
@@ -188,11 +190,11 @@ function renderInicio() {
   const lastC = listOf('casa')[0];
   if (o.ck > 0 && flatT(t)) { const b = bestValle(o); if (b && b.save >= 1) { tip = 'Tu tarifa cobra lo mismo a cualquier hora. Con «' + b.n + '» y cargando de noche, este mes habrías pagado ' + eur(b.save) + ' menos.'; btn = 'cmp'; } }
   else if (lastC && !flatT(t)) { const vs = vSave(lastC, t), E = +lastC.kwh || 0, out = hoursOf(lastC).filter(x => x.p !== 'v').reduce((a, x) => a + x.k, 0);
-    if (vs >= 0.1) { tip = 'Tu última carga entró un ' + Math.round(100 * out / (E || 1)) + ' % en horas caras. De noche te habría costado ' + eur(vs) + ' menos.'; if (L.v2c && drv() && drv().schedule) btn = 'valle'; } }
+    if (vs >= 0.1) { tip = 'Tu última carga entró un ' + Math.round(100 * out / (E || 1)) + ' % en horas caras. De noche te habría costado ' + eur(vs) + ' menos.'; if (L.on && can('schedule')) btn = 'valle'; } }
   $('tipCard').hidden = !tip; $('tipTxt').textContent = tip;
   $('tipBtn').hidden = !btn; $('tipBtn').dataset.a = btn; $('tipBtn').textContent = btn === 'valle' ? 'Cargar solo en horas baratas' : 'Comparar tarifas';
   // últimas
-  const rec = [...Store.recs.values()].filter(r => !cfg().hide.includes(r.id)).sort((a, b) => ld(b.s) - ld(a.s)).slice(0, 5);
+  const rec = [...Store.recs.values()].filter(r => r.k !== 'luz' && !cfg().hide.includes(r.id)).sort((a, b) => ld(b.s) - ld(a.s)).slice(0, 5);
   $('recent').innerHTML = rec.map(r => itemHTML(r, M)).join('');
   $('seeAll').hidden = !rec.length;
   if (!rec.length) $('recent').insertAdjacentHTML('afterend', '');
@@ -205,7 +207,7 @@ function renderInicio() {
   $('mtab').innerHTML = ks.slice().reverse().map(x => { const q = M[x];
     return `<tr><td data-l="Mes">${esc(mName(x))}</td><td data-l="kWh">${nf(q.kwh, 1)}</td><td data-l="Casa">${eur(q.ce)}</td><td data-l="Fijo">${eur(q.fix)}</td><td data-l="Fuera">${eur(q.fe)}</td><td data-l="Total"><b>${eur(q.tot)}</b></td><td data-l="€/kWh">${q.kwh ? nf(q.pk, 3) : '—'}</td><td data-l="Ahorro">${q.kwh ? (q.sv < 0 ? '−' : '') + eur(Math.abs(q.sv)) : '—'}</td></tr>`; }).join('');
   drawCmp();
-  renderPill();
+  renderPill(); luzCard();
 }
 function drawCmp() {
   const k = curMonth(), o = months()[k], has = o && o.ck > 0;
@@ -216,16 +218,15 @@ function drawCmp() {
   $('cmp').innerHTML = rows.map((r, i) => `<div class="bar${r.id === cfg().act ? ' me' : ''}${i === 0 && r.id !== cfg().act ? ' best' : ''}"><span>${esc(r.n)}${r.id === cfg().act ? ' (la tuya)' : ''}</span><div><span style="width:${(100 * r.v / mx).toFixed(1)}%"></span></div><b>${eur(r.v)}</b></div>`).join('');
 }
 function renderPill() {
-  const s = L.status; let txt = L.v2c ? 'V2C conectado' : 'Sin cargador', on = false;
-  if (s) { if (String(s.connected) === '0') txt = 'Cargador sin conexión'; else if (String(s.locked) === '1') txt = 'Bloqueado'; else if (String(s.pause) === '1') txt = 'En pausa';
-    else if (String(s.charge_state) === '2') { txt = 'Cargando'; on = true; } else if (String(s.charge_state) === '1') txt = String(s.programed) === '1' ? 'Esperando hora' : 'Coche enchufado'; else txt = 'Cargador libre'; }
-  $('st').textContent = txt; $('pill').classList.toggle('on', on);
+  const s = L.status; let txt = L.on ? 'Conectado' : 'Sin cargador';
+  if (s) txt = !s.online ? 'Cargador sin conexión' : s.st === 'cargando' ? 'Cargando' : s.locked ? 'Bloqueado' : ST_TXT[s.st] || txt;
+  $('st').textContent = txt; $('pill').classList.toggle('on', charging());
 }
 function renderCasa() {
   const M = months(), all = listOf('casa'), t = tar(), now = new Date();
   // en directo
-  const lv = $('liveCard'); if (L.status && String(L.status.charge_state) === '2' && L.cur) { const sec = +L.cur.seconds || 0, E = +L.cur.energy || 0, kw = +L.cur.power || 0;
-    lv.hidden = false; lv.innerHTML = `<p class="sub">Cargando ahora, desde las ${esc(hm(new Date(now - sec * 1000)))}</p><div class="lv"><span><b>${nf(E, 1)} kWh</b>cargados</span><span><b>${nf(kw, 1)} kW</b>potencia</span><span><b>${eur(E * pS(t, per(now)) * TAX)}</b>aprox.</span></div>`; }
+  const lv = $('liveCard'); if (charging()) { const { secs: sec, kwh: E, kw } = L.status;
+    lv.hidden = false; lv.innerHTML = `<p class="sub">Cargando ahora${sec ? ', desde las ' + esc(hm(new Date(now - sec * 1000))) : ''}</p><div class="lv"><span><b>${nf(E, 1)} kWh</b>cargados</span><span><b>${nf(kw, 1)} kW</b>potencia</span><span><b>${eur(E * pS(t, per(now)) * TAX)}</b>aprox.</span></div>`; }
   else lv.hidden = true;
   // reloj
   const { bars, lbl } = lastBars(), mx = Math.max(...bars, .001);
@@ -242,7 +243,7 @@ function renderCasa() {
   const ss = all.slice(0, L.shownC);
   $('listCasa').innerHTML = ss.map(r => itemHTML(r, M)).join('');
   $('casaEmpty') && $('casaEmpty').remove();
-  if (!ss.length) $('listCasa').insertAdjacentHTML('afterend', `<div id="casaEmpty">${emptyHTML('Sin cargas en casa', 'Apunta una a mano, importa el CSV de tu cargador o conecta tu V2C.')}</div>`);
+  if (!ss.length) $('listCasa').insertAdjacentHTML('afterend', `<div id="casaEmpty">${emptyHTML('Sin cargas en casa', 'Apunta una a mano, importa el CSV de tu cargador o conéctalo en Ajustes.')}</div>`);
   $('moreCasa').hidden = all.length <= L.shownC;
 }
 function renderFuera() {
@@ -254,19 +255,26 @@ function renderFuera() {
   if (!ss.length) $('listFuera').insertAdjacentHTML('afterend', `<div id="fueraEmpty">${emptyHTML('Sin recargas fuera', 'Sube la factura o una captura de Zunder, Tesla, Ionity… y la app lee los datos.')}</div>`);
   $('moreFuera').hidden = all.length <= L.shownF;
 }
+const dev = () => L.devs.find(d => d.key === cfg().dev) || L.devs[0];
+const can = c => !!(dev() && dev().drv.caps.includes(c));
 function renderCtl() {
-  $('ctlOff').hidden = L.v2c; $('ctlOn').hidden = !L.v2c; if (!L.v2c) return;
-  $('devSel').innerHTML = L.devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.tag || d.deviceId)}</option>`).join(''); $('devSel').value = cfg().v2c.dev;
-  const s = L.status; for (const id of ['lockBtn', 'ampBtn', 'valleBtn', 'libreBtn']) $(id).disabled = !s;
-  const canS = !!(drv() && drv().schedule); $('valleBtn').hidden = $('libreBtn').hidden = !canS; $('schedNote').hidden = canS;
+  $('ctlOff').hidden = L.on; $('ctlOn').hidden = !L.on; if (!L.on) return;
+  const many = new Set(L.devs.map(d => d.drv.id)).size > 1;
+  $('devSel').innerHTML = L.devs.map(d => `<option value="${esc(d.key)}">${esc(d.name + (many ? ' · ' + d.drv.n : ''))}</option>`).join(''); $('devSel').value = dev().key;
+  const s = L.status, off = !s || !s.online;
+  for (const [box, c] of [['pLock', 'lock'], ['pAmp', 'amps'], ['pSched', 'schedule'], ['pUntil', 'until']]) $(box).hidden = !can(c);
+  $('goBtn').hidden = $('stopBtn').hidden = !can('start'); $('syncCtl').hidden = !can('sessions');
+  for (const id of ['goBtn', 'stopBtn', 'lockBtn', 'ampBtn', 'valleBtn', 'libreBtn', 'untilBtn']) $(id).disabled = off;
+  $('nowSt').textContent = !s ? 'Sin datos' : !s.online ? 'Sin conexión' : s.st === 'espera' && s.valle ? 'Esperando horas baratas' : ST_TXT[s.st] || '—';
+  $('nowTxt').textContent = !s ? '' : [s.kw > 0 && nf(s.kw, 1) + ' kW', s.kwh > 0 && nf(s.kwh, 1) + ' kWh en esta carga', s.kwh > 0 && charging() && 'unos ' + eur(s.kwh * pS(tar(), per(new Date())) * TAX)].filter(Boolean).join(' · ') || (s.online ? 'Ahora no entra energía al coche.' : 'El cargador no responde. Mira que tenga corriente y wifi.');
+  if (s && s.online) { $('goBtn').disabled = s.st === 'cargando' || s.st === 'libre'; $('stopBtn').disabled = s.st !== 'cargando' && s.st !== 'espera'; }
   if (!s) { $('lockSt').textContent = 'Sin datos'; $('sched').textContent = '—'; return; }
-  const lk = String(s.locked) === '1'; $('lockSt').textContent = lk ? 'Bloqueado' : 'Desbloqueado'; $('lockBtn').textContent = lk ? 'Desbloquear' : 'Bloquear';
-  const a = $('amp'); a.max = +s.max_car_int_fb || 32; if (!a.dataset.touched) a.value = +s.max_car_int || +s.intensity || 16; ampTxt();
-  const tm = i => { const dw = String(s['daysofweek_0' + i] || '8'); if (dw === '8') return '';
-    const d = dw === '1234567' ? 'Todos los días' : dw === '12345' ? 'Lunes a viernes' : dw === '67' ? 'Sábado y domingo' : 'Días ' + dw.split('').map(n => ['', 'L', 'M', 'X', 'J', 'V', 'S', 'D'][n]).join(' ');
-    return d + ' de ' + p2(s['hourstart_0' + i]) + ':' + p2(s['minutestart_0' + i]) + ' a ' + p2(s['hourend_0' + i]) + ':' + p2(s['minuteend_0' + i]); };
-  const t = String(s.programed) === '1' ? [tm(0), tm(1)].filter(Boolean) : []; $('sched').textContent = t.length ? t.join(' · ') : 'Sin horario: carga en cuanto enchufas';
-}function ampTxt() { const A = +$('amp').value, kw = A * 230 / 1000, lim = Math.max(cfg().kw1, cfg().kw2);
+  $('lockSt').textContent = s.locked ? 'Bloqueado' : 'Desbloqueado'; $('lockBtn').textContent = s.locked ? 'Desbloquear' : 'Bloquear';
+  const a = $('amp'); a.max = s.maxA || 32; if (!a.dataset.touched) a.value = s.amps || 16; ampTxt();
+  $('sched').textContent = s.sched || (s.valle ? 'Solo horas baratas' : 'Carga en cuanto enchufas');
+  $('schedNote').textContent = dev().drv.id === 'v2c' ? 'De lunes a viernes de 00:00 a 08:00 y el fin de semana entero. Los festivos entre semana el cargador no los sabe.' : 'De 00:00 a 08:00, fines de semana y festivos nacionales. Lo controla tu servidor, aunque cierres la app.';
+}
+function ampTxt() { const A = +$('amp').value, kw = A * 230 / 1000, lim = Math.max(cfg().kw1, cfg().kw2);
   $('ampV').textContent = A + ' A'; $('ampKw').textContent = '≈ ' + nf(kw, 1) + ' kW · unos ' + nf(kw / (+cfg().cons || 16) * 100, 0) + ' km de autonomía por hora';
   $('ampW').textContent = kw > lim ? 'Pasa de tus ' + nf(lim, 2) + ' kW contratados: puede saltar el ICP.' : ''; }function fillAjustes() {
   const c = cfg(), t = tar();
@@ -275,21 +283,21 @@ function renderCtl() {
   $('ini').value = c.ini || ''; $('kw1').value = c.kw1; $('kw2').value = c.kw2; $('ext').value = c.ext; $('solo').checked = !!c.solo; $('cons').value = c.cons; const fu = c.fuel || FUEL.gasolina; $('fuT').value = fu.type || 'gasolina'; $('fuL').value = fu.l100; $('fuE').value = fu.eur;
   $('where').textContent = Store.mode === 'claude' ? 'Tus cargas y gastos se guardan en tu cuenta de Claude (privados). Las facturas adjuntas (PDF/foto) se quedan en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Haz copias de seguridad de vez en cuando.';
   $('moveLocal').hidden = !(Store.mode === 'claude' && Store.localOnly && Store.localOnly.length);
-  $('vKey').value = c.v2c.key || ''; $('vProxy').value = c.v2c.proxy || ''; $('aKey').value = (c.ai && c.ai.key) || ''; $('aModel').value = (c.ai && c.ai.model) || 'claude-sonnet-5-5';
-  $('connBox').hidden = !!L.mcp; $('connClaude').hidden = !L.mcp;
+  $('vKey').value = c.v2c.key || ''; $('gwUrl').value = c.gw || ''; drawConns(); $('aKey').value = (c.ai && c.ai.key) || ''; $('aModel').value = (c.ai && c.ai.model) || 'claude-sonnet-5-5';
+  $('connBox').hidden = !!window.claude; $('connClaude').hidden = !window.claude;
 }
-function all() { renderInicio(); renderCasa(); renderFuera(); renderCtl(); }
+function all() { renderInicio(); renderCasa(); renderFuera(); renderCtl(); renderLuz(); }
 
 /* ---------- Navegación ---------- */
 const tabs = [...document.querySelectorAll('.tabbar [data-t]')];
-function showTab(name) { for (const b of tabs) b.setAttribute('aria-selected', b.dataset.t === name); for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== name; window.scrollTo(0, 0); }
+function showTab(name) { for (const b of tabs) b.setAttribute('aria-selected', b.dataset.t === (name === 'luz' ? 'casa' : name)); for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== name; window.scrollTo(0, 0); }
 for (const b of tabs) b.addEventListener('click', () => showTab(b.dataset.t));
 $('openSet').addEventListener('click', () => { fillAjustes(); showTab('ajustes'); });
 $('goConn').addEventListener('click', () => { fillAjustes(); showTab('ajustes'); $('connGrp').open = true; $('connGrp').scrollIntoView(); });
 $('mPrev').addEventListener('click', () => { const [y, m] = curMonth().split('-').map(Number); L.month = mk(new Date(y, m - 2, 1)); renderInicio(); });
 $('mNext').addEventListener('click', () => { const [y, m] = curMonth().split('-').map(Number); L.month = mk(new Date(y, m, 1)); renderInicio(); });
 $('mbars').addEventListener('click', e => { const b = e.target.closest('.mcol'); if (b) { L.month = b.dataset.k; renderInicio(); } });
-$('seeAll').addEventListener('click', () => { const r = [...Store.recs.values()].sort((a, b) => ld(b.s) - ld(a.s))[0]; showTab(r && r.k === 'fuera' ? 'fuera' : 'casa'); });
+$('seeAll').addEventListener('click', () => { const r = [...Store.recs.values()].filter(x => x.k !== 'luz').sort((a, b) => ld(b.s) - ld(a.s))[0]; showTab(r && r.k === 'fuera' ? 'fuera' : 'casa'); });
 $('tipBtn').addEventListener('click', () => { if ($('tipBtn').dataset.a === 'valle') { showTab('control'); $('valleBtn').focus(); } else $('cmpT').scrollIntoView({ behavior: 'smooth' }); });
 $('recent').addEventListener('click', e => { const c = e.target.closest('.it'); if (!c) return; const r = Store.recs.get(c.dataset.id); if (r) (r.k === 'casa' ? openCasa : openFuera)(r); });
 /* Añadir */
@@ -319,6 +327,7 @@ $('wDone').addEventListener('click', async () => {
   c.cons = n($('wCons').value) || 16; const f = FUEL[$('wFuel').value]; c.fuel = { type: $('wFuel').value, l100: f.l100, eur: f.eur };
   c.app = $('wApp').value; c.onb = true; await Store.saveCfg(); $('dlgWelcome').close(); all();
   if (c.app === 'V2C' && !L.mcp && !(c.v2c.key || '').trim()) msg('gmsg', 'Para traer tus cargas de V2C, pon tu clave API en Ajustes → Conexiones.');
+  else if (L.gw && !L.on && c.app !== 'V2C') msg('gmsg', 'Conecta tu cargador en Ajustes → Conexiones para verlo y controlarlo desde aquí.');
 });
 /* CSV: elegir qué se importa */
 $('csvKind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openCsv(b.dataset.k); });
@@ -387,11 +396,11 @@ const clean = g => Object.fromEntries(Object.entries(g || {}).filter(([, v]) => 
 /* Lectores: Claude (dentro de Claude) → tu clave de Anthropic → gratis en el móvil (texto del PDF / OCR de la foto) */
 const b64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(f); });
 const jsonIn = t => { const m = String(t || '').match(/\{[\s\S]*\}|\[[\s\S]*\]/); if (!m) return null; try { return JSON.parse(m[0]); } catch (e) { return null; } };
-async function readAnthropic(file, pdf) {
+async function readAnthropic(file, pdf, prompt = PROMPT) {
   const key = (cfg().ai && cfg().ai.key || '').trim(), data = await b64(file);
   const src = { type: 'base64', media_type: pdf ? 'application/pdf' : (file.type || 'image/jpeg'), data };
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: cfg().ai.model || 'claude-sonnet-5-5', max_tokens: 2000, messages: [{ role: 'user', content: [{ type: pdf ? 'document' : 'image', source: src }, { type: 'text', text: PROMPT }] }] }) });
+    body: JSON.stringify({ model: cfg().ai.model || 'claude-sonnet-5-5', max_tokens: 2000, messages: [{ role: 'user', content: [{ type: pdf ? 'document' : 'image', source: src }, { type: 'text', text: prompt }] }] }) });
   const o = await r.json().catch(() => ({})); if (!r.ok) throw new ApiErr('ai', (o.error && o.error.message) || ('HTTP ' + r.status));
   return jsonIn((o.content || []).map(c => c.text || '').join('\n'));
 }
@@ -447,14 +456,14 @@ $('fMultiSave').addEventListener('click', async () => {
 let editC = null;
 $('cSrc').innerHTML = HOME_APPS.map(p => `<option>${esc(p)}</option>`).join('');
 function openCasa(r) {
-  if (r && r.src === 'V2C' && r.v2c) { openV2CInfo(r); return; }
+  if (r && r.v2c) { openV2CInfo(r); return; }
   editC = r || null; $('cDel').hidden = !r; const s = r ? ld(r.s) : new Date(), e = r && r.e ? ld(r.e) : null;
   $('cDate').value = ymd(s); $('cStart').value = r ? hm(s) : '00:00'; $('cDateE').value = e ? ymd(e) : ''; $('cEnd').value = e ? hm(e) : '';
   $('cKwh').value = r ? nf(+r.kwh, 2) : ''; $('cSrc').value = r && HOME_APPS.includes(r.src) ? r.src : HOME_APPS[HOME_APPS.length - 1];
   $('dlgCasa').showModal();
 }
 function openV2CInfo(r) { editC = r; $('cDel').hidden = false; const s = ld(r.s), e = r.e ? ld(r.e) : null;
-  $('cDate').value = ymd(s); $('cStart').value = hm(s); $('cDateE').value = e ? ymd(e) : ''; $('cEnd').value = e ? hm(e) : ''; $('cKwh').value = nf(+r.kwh, 2); $('cSrc').value = 'V2C'; $('dlgCasa').showModal(); }
+  $('cDate').value = ymd(s); $('cStart').value = hm(s); $('cDateE').value = e ? ymd(e) : ''; $('cEnd').value = e ? hm(e) : ''; $('cKwh').value = nf(+r.kwh, 2); $('cSrc').value = HOME_APPS.includes(r.src) ? r.src : HOME_APPS[HOME_APPS.length - 1]; $('dlgCasa').showModal(); }
 $('cCancel').addEventListener('click', () => $('dlgCasa').close());
 $('cDel').addEventListener('click', async () => { if (!editC) return; if (editC.v2c) { cfg().hide.push(editC.id); await Store.saveCfg(); } await Store.del(editC.id); $('dlgCasa').close(); all(); });
 $('fCasa').addEventListener('submit', async ev => {
@@ -537,97 +546,175 @@ $('fCsv').addEventListener('submit', async ev => { ev.preventDefault(); const ne
   try { await Store.putMany(news); $('dlgCsv').close(); msg('gmsg', 'Importadas ' + news.length + (csv.kind === 'casa' ? ' cargas en casa.' : ' cargas fuera.')); all(); }
   catch (e) { msg('vmsg', 'No se pudo guardar: ' + (e.code || e.message), true); $('csvGo').disabled = false; } });
 
-/* ---------- V2C: conector de Claude (MCP) o API REST de V2C Cloud con tu clave ---------- */
-const V2C_BASE = 'https://v2c.cloud/kong/v2c_service';
-class ApiErr extends Error { constructor(code, msg) { super(msg); this.code = code; } }
-function errMsg(e) { const c = e && e.code, m = String(e && e.message || '');
-  if (c === 'api_auth' || (c === 'tool_error' && /401|unauthori|auth_required|expirad/i.test(m))) return L.drv === 'api' ? 'V2C no acepta tu clave API. Genera otra en v2c.cloud → Usuario → API y pégala en Ajustes.' : 'Tu sesión de V2C ha caducado: en claude.ai → Ajustes → Conectores, vuelve a conectar V2C.';
+/* ---------- Cargadores en directo (ver cargadores.js) ---------- */
+const { ApiErr, MARCAS } = Cargadores;
+function errMsg(e, n = 'tu cargador') { const c = e && e.code, m = String(e && e.message || '');
+  if (c === 'tool_error' && /401|unauthori|auth_required|expirad/i.test(m)) return 'Tu sesión de V2C ha caducado: en claude.ai → Ajustes → Conectores, vuelve a conectar V2C.';
   switch (c) {
-    case 'api_net': return 'El navegador no deja hablar directamente con V2C (CORS) o no hay conexión. Pon en Ajustes la dirección de tu proxy (ver README) o usa la app dentro de Claude.';
+    case 'auth': return n + ' no acepta esos datos de acceso. Revísalos en Ajustes → Conexiones.';
+    case 'api_net': return 'El navegador no deja hablar directamente con V2C o no hay conexión. Abre la app desde tu servidor (ver README) o dentro de Claude.';
+    case 'gw_net': return 'No llego a tu servidor. Mira tu conexión y la dirección en Ajustes → Conexiones.';
     case 'api_limit': return 'Has llegado al límite diario de llamadas de la API de V2C (1000). Vuelve a probar mañana.';
-    case 'api_http': return 'V2C respondió con un error: ' + m.slice(0, 120);
+    case 'limite': return n + ' pide ir más despacio. Espera un minuto y vuelve a probar.';
+    case 'marca_caida': case 'server_unavailable': return n + ' no responde ahora mismo. Prueba en un rato.';
+    case 'marca_error': return n + ' respondió con un error: ' + m.slice(0, 120);
+    case 'sin_conexion': case 'sin_respuesta': case 'rechazado': case 'no_disponible': case 'peticion': return m + '.';
     case 'needs_reauth': return 'Vuelve a conectar V2C en claude.ai → Ajustes → Conectores.';
-    case 'server_not_connected': case 'server_not_found': return 'Para datos en directo, añade el conector V2C en claude.ai → Ajustes → Conectores, o pon tu clave API de V2C en Ajustes.';
+    case 'server_not_connected': case 'server_not_found': return 'Para datos en directo, añade el conector V2C en claude.ai → Ajustes → Conectores.';
     case 'selection_required': return 'Elige qué conector V2C usar en el aviso de claude.ai.';
-    case 'not_in_manifest': case 'approval_required': case 'consent_required': return 'Falta tu permiso para usar V2C. Pulsa «Traer de V2C» y acéptalo.';
+    case 'not_in_manifest': case 'approval_required': case 'consent_required': return 'Falta tu permiso para usar V2C. Pulsa «Traer cargas» y acéptalo.';
     case 'blocked_by_policy': return 'Tu organización no permite usar V2C desde aquí.';
-    case 'server_unavailable': return 'V2C no responde ahora mismo. Prueba en un rato.';
     case 'tool_error': return 'V2C devolvió un error: ' + m.slice(0, 140);
-    default: return 'No se pudo hablar con V2C (' + (c || 'error') + ').'; } }
-const call = async (tool, input) => { const r = await L.mcp.callTool(V2C, tool, input); let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { } } return p; };
-async function api(method, path, params) {
-  const key = (cfg().v2c.key || '').trim(); if (!key) throw new ApiErr('api_auth', 'sin clave');
-  const base = (cfg().v2c.proxy || '').trim().replace(/\/+$/, '') || V2C_BASE, qs = new URLSearchParams(params || {}).toString();
-  let r; try { r = await fetch(base + path + (qs ? '?' + qs : ''), { method, headers: { apikey: key } }); } catch (e) { throw new ApiErr('api_net', e.message); }
-  if (r.status === 401 || r.status === 403) throw new ApiErr('api_auth', 'HTTP ' + r.status);
-  if (r.status === 429) throw new ApiErr('api_limit', 'HTTP 429');
-  const t = await r.text(); if (!r.ok) throw new ApiErr('api_http', 'HTTP ' + r.status + ' ' + t);
-  try { return JSON.parse(t); } catch (e) { return t; }
+    default: return 'No se pudo hablar con ' + n + ' (' + (c || 'error') + ').'; } }
+async function findGw() { const g = (cfg().gw || '').trim().replace(/\/*$/, '/'), here = new URL('.', location.href).href;
+  L.gw = g.length > 1 ? g : /^https?:/.test(here) && await Cargadores.buscar(here) ? here : null; return L.gw; }
+function drivers() {
+  if (Store.mode === 'demo') return [Cargadores.demo()]; const out = [], key = (cfg().v2c.key || '').trim();
+  if (L.mcp) out.push(Cargadores.v2cMcp(L.mcp));
+  else if (key) out.push(Cargadores.v2cApi(key, (cfg().v2c.proxy || '').trim().replace(/\/+$/, '') || (L.gw ? L.gw + 'v2c' : 'https://v2c.cloud/kong/v2c_service'), ymd));
+  if (L.gw) for (const c of cfg().conns) if (MARCAS[c.marca]) out.push(Cargadores.pasarela(c, L.gw, () => Store.saveCfg().catch(() => { })));
+  return out;
 }
-const pick = (o, ks) => { for (const k of ks) if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; };
-/* Un "driver" por forma de conectar: mismas funciones para el resto de la app */
-const DRV = {
-  mcp: {
-    devices: async () => ((await call('list_chargers', {})) || {}).chargers || [],
-    status: d => call('get_charger_status', { deviceId: d }),
-    current: d => call('get_current_charge_session', { deviceId: d }),
-    async sessions(d) { let off = 0, got = []; for (let pg = 0; pg < 20; pg++) { const r = await call('get_charger_statistics', { deviceIds: [d], limit: 50, offset: off }); const a = (r && r.sessions) || []; got = got.concat(a); if (!r || !r.hasMore || !a.length) break; off += a.length; } return got; },
-    lock: (d, on) => call(on ? 'lock_charger' : 'unlock_charger', { deviceId: d }),
-    maxAmp: (d, A) => call('set_charge_intensity', { deviceId: d, maxCarIntensity: A }),
-    schedule: async (d, valle) => { if (valle) { await call('set_charging_schedule', { deviceId: d, timerId: '0', daysOfWeek: '12345', timeStart: '00:00', timeEnd: '08:00', enable: true }); await call('set_charging_schedule', { deviceId: d, timerId: '1', daysOfWeek: '67', timeStart: '00:00', timeEnd: '23:59', enable: true }); }
-      else { await call('set_charging_schedule', { deviceId: d, timerId: '0', daysOfWeek: '1234567', timeStart: '00:00', timeEnd: '23:59', enable: true }); await call('set_charging_schedule', { deviceId: d, timerId: '1', daysOfWeek: '8', timeStart: '00:00', timeEnd: '00:00', enable: false }); } }
-  },
-  api: {
-    async devices() { const r = await api('GET', '/pairings/me'); const a = Array.isArray(r) ? r : (r && (r.pairings || r.data || r.devices)) || [];
-      return a.map(p => ({ deviceId: String(pick(p, ['deviceId', 'device_id', 'id']) || ''), tag: pick(p, ['tag', 'name', 'alias']) })).filter(p => p.deviceId); },
-    status: d => api('GET', '/device/reported', { deviceId: d }),
-    current: d => api('POST', '/thirdparty/device/currentstatecharge', { deviceId: d }),
-    async sessions(d) { // la API da 5 sesiones por consulta: se pide semana a semana, 12 semanas atrás la primera vez y 2 después
-      const out = [], now = new Date(), weeks = Store.recs.size && [...Store.recs.values()].some(r => r.v2c) ? 2 : 12;
-      for (let w = 0; w < weeks; w++) { const b = new Date(now - w * 7 * 864e5), a = new Date(b - 7 * 864e5);
-        const r = await api('GET', '/stadistic/device', { deviceId: d, chargeDateStart: ymd(a), chargeDateEnd: ymd(b) }); const arr = Array.isArray(r) ? r : (r && (r.sessions || r.data)) || []; out.push(...arr); }
-      return out; },
-    lock: (d, on) => api('POST', '/device/locked', { deviceId: d, value: on ? 1 : 0 }),
-    maxAmp: (d, A) => api('POST', '/device/max_car_int', { deviceId: d, value: A }),
-    schedule: null
-  }
-};
-const dev = () => cfg().v2c.dev;
-const drv = () => DRV[L.drv];
-function pickDriver() { L.drv = L.mcp ? 'mcp' : ((cfg().v2c.key || '').trim() ? 'api' : null); return L.drv; }
-async function v2cInit(manual) {
-  if (!pickDriver()) { if (manual) msg('gmsg', 'Para traer las cargas de V2C, pon tu clave API de V2C en Ajustes (o abre la app dentro de Claude).', true); return; }
-  try { L.devs = await drv().devices(); if (!L.devs.length) { msg('gmsg', 'Tu cuenta de V2C no tiene cargadores.'); return; }
-    if (!L.devs.some(d => d.deviceId === dev())) { cfg().v2c.dev = L.devs[0].deviceId; await Store.saveCfg(); }
-    L.v2c = true; $('syncV2C').hidden = false; await v2cLive(); await v2cSync(); }
-  catch (e) { $('syncV2C').hidden = false; if (manual || !['server_not_connected', 'server_not_found', 'not_in_manifest'].includes(e && e.code)) msg('gmsg', errMsg(e), true); }
-  all();
+/* Conecta con todas las cuentas. Si una falla, las demás siguen. */
+async function connect(manual) {
+  const ds = drivers(), devs = [], bad = []; $('syncAll').hidden = !ds.length;
+  if (!ds.length) { L.on = false; L.devs = []; L.status = null; if (manual) msg('gmsg', 'Aún no hay ningún cargador conectado. Añádelo en Ajustes → Conexiones.', true); all(); return; }
+  await Promise.all(ds.map(async d => { try { for (const x of await d.devices()) devs.push({ key: d.id + '|' + x.id, id: x.id, name: x.name, drv: d }); }
+    catch (e) { if (manual || !['server_not_connected', 'server_not_found', 'not_in_manifest'].includes(e && e.code)) bad.push(errMsg(e, d.n)); } }));
+  L.devs = devs.sort((a, b) => a.key < b.key ? -1 : 1); L.on = devs.length > 0; if (!L.on) L.status = null;
+  if (L.on && !devs.some(d => d.key === cfg().dev)) { const old = devs.find(d => d.id === cfg().v2c.dev); cfg().dev = (old || devs[0]).key; await Store.saveCfg(); }
+  if (L.on) { await live(); await sync(bad); } if (bad.length) msg('gmsg', bad.join(' '), true); all();
 }
-async function v2cLive() { if (!L.v2c) return;
-  try { const st = await drv().status(dev()); L.status = (st && (st.reported || st.state || st.data)) && typeof (st.reported || st.state || st.data) === 'object' ? (st.reported || st.state || st.data) : st;
-    L.cur = String(L.status && L.status.charge_state) === '2' ? await drv().current(dev()) : null; }
-  catch (e) { msg('gmsg', errMsg(e), true); } renderInicio(); renderCasa(); renderCtl(); }
-async function v2cSync() {
-  const got = await drv().sessions(dev());
-  const recs = got.filter(s => s && s.finished !== false && pick(s, ['startChargeDate', 'start', 'datetime'])).map(s => ({ id: 'v' + String(pick(s, ['id', 'idCharge']) || hash(JSON.stringify(s))).replace(/\W/g, ''), k: 'casa', src: 'V2C', v2c: true,
-    s: pDate(pick(s, ['startChargeDate', 'start', 'datetime'])), e: pDate(pick(s, ['endChargeDate', 'end'])) || '', kwh: +pick(s, ['energy', 'kwh']) || 0,
-    h: String(s.energyByHour || '').split('|').map(Number).filter(x => isFinite(x)) })).filter(r => r.s && r.kwh > 0 && !cfg().hide.includes(r.id));
-  const changed = recs.filter(r => { const o = Store.recs.get(r.id); return !o || o.kwh !== r.kwh || o.e !== r.e; });
-  if (changed.length) await Store.putMany(changed);
-  msg('gmsg', 'V2C al día · ' + hm(new Date()) + (changed.length ? ' · ' + changed.length + ' cargas nuevas' : ''));
+async function live() { const d = dev(); if (!d) return;
+  try { const s = await d.drv.status(d.id); if (dev() === d) L.status = s; } catch (e) { msg('gmsg', errMsg(e, d.drv.n), true); }
+  renderInicio(); renderCasa(); renderCtl(); }
+async function sync(bad = []) { let nuevas = 0, n = 0;
+  for (const d of L.devs) { if (!d.drv.caps.includes('sessions')) continue; n++; const v = d.drv.id === 'v2c', pre = v ? 'v' : 'g' + hash(d.key) + '-';
+    try { const first = ![...Store.recs.values()].some(r => r.v2c && (v ? r.src === 'V2C' : r.id.startsWith(pre))), got = await d.drv.sessions(d.id, first);
+      const recs = got.filter(s => s && s.s).map(s => ({ id: pre + String(s.id || hash(JSON.stringify(s.raw || s))).replace(/\W/g, ''), k: 'casa', src: d.drv.src, v2c: true, s: pDate(s.s), e: pDate(s.e) || '', kwh: Math.round(s.kwh * 1000) / 1000, h: s.h || [] })).filter(r => r.s && r.kwh > 0 && !cfg().hide.includes(r.id));
+      const ch = recs.filter(r => { const o = Store.recs.get(r.id); return !o || o.kwh !== r.kwh || o.e !== r.e; }); if (ch.length) await Store.putMany(ch); nuevas += ch.length;
+    } catch (e) { bad.push(errMsg(e, d.drv.n)); } }
+  if (n && !bad.length) msg('gmsg', 'Cargas al día · ' + hm(new Date()) + (nuevas ? ' · ' + nuevas + (nuevas === 1 ? ' carga nueva' : ' cargas nuevas') : '')); return bad;
 }
-async function act(btn, fn, ok) { btn.disabled = true; msg('cmsg', 'Enviando al cargador…');
-  try { await fn(); msg('cmsg', ok); await v2cLive(); }
-  catch (e) { msg('cmsg', (e && ['server_unavailable', 'upstream_error', 'api_net'].includes(e.code) ? 'No sé si llegó la orden; revisa el estado antes de repetir. ' : '') + errMsg(e), true); }
-  btn.disabled = false; }
-$('syncV2C').addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; msg('gmsg', 'Trayendo cargas de V2C…'); if (!L.v2c) await v2cInit(true); else { try { await v2cLive(); await v2cSync(); } catch (er) { msg('gmsg', errMsg(er), true); } all(); } b.disabled = false; });
-$('refresh').addEventListener('click', () => v2cLive());
-$('devSel').addEventListener('change', async () => { cfg().v2c.dev = $('devSel').value; await Store.saveCfg(); L.status = null; await v2cLive(); });
+async function act(btn, fn, ok) { const d = dev(); btn.disabled = true; msg('cmsg', 'Enviando al cargador…');
+  try { await fn(d.drv, d.id); if (d.drv.id !== 'demo') await new Promise(r => setTimeout(r, 1500)); await live(); msg('cmsg', ok); }
+  catch (e) { msg('cmsg', (e && ['server_unavailable', 'upstream_error', 'api_net', 'gw_net', 'marca_caida', 'sin_respuesta'].includes(e.code) ? 'No sé si llegó la orden; revisa el estado antes de repetir. ' : '') + errMsg(e, d.drv.n), true); }
+  renderCtl(); }
+async function resync(b) { b.disabled = true; msg('gmsg', 'Trayendo cargas…'); if (!L.on) await connect(true); else { await live(); const bad = await sync(); if (bad.length) msg('gmsg', bad.join(' '), true); all(); } b.disabled = false; }
+$('syncAll').addEventListener('click', e => resync(e.currentTarget)); $('syncCtl').addEventListener('click', e => resync(e.currentTarget));
+$('refresh').addEventListener('click', () => live());
+$('devSel').addEventListener('change', async () => { cfg().dev = $('devSel').value; L.status = null; delete $('amp').dataset.touched; msg('cmsg', ''); renderCtl(); await Store.saveCfg(); await live(); });
 $('amp').addEventListener('input', () => { $('amp').dataset.touched = 1; ampTxt(); });
-$('lockBtn').addEventListener('click', e => { const lk = L.status && String(L.status.locked) === '1'; act(e.currentTarget, () => drv().lock(dev(), !lk), lk ? 'Cargador desbloqueado.' : 'Cargador bloqueado.'); });
-$('ampBtn').addEventListener('click', e => { const A = +$('amp').value; act(e.currentTarget, () => drv().maxAmp(dev(), A), 'Intensidad máxima: ' + A + ' A.').then(() => delete $('amp').dataset.touched); });
-$('valleBtn').addEventListener('click', e => act(e.currentTarget, () => drv().schedule(dev(), true), 'Listo: solo cargará en horas valle.'));
-$('libreBtn').addEventListener('click', e => act(e.currentTarget, () => drv().schedule(dev(), false), 'Listo: cargará a cualquier hora.'));
+$('goBtn').addEventListener('click', e => act(e.currentTarget, (d, id) => d.start(id), 'Orden enviada: a cargar.'));
+$('stopBtn').addEventListener('click', e => act(e.currentTarget, (d, id) => d.stop(id), 'Carga en pausa.'));
+$('lockBtn').addEventListener('click', e => { const lk = !!(L.status && L.status.locked); act(e.currentTarget, (d, id) => d.lock(id, !lk), lk ? 'Cargador desbloqueado.' : 'Cargador bloqueado.'); });
+$('ampBtn').addEventListener('click', e => { const A = +$('amp').value; act(e.currentTarget, async (d, id) => { await d.amps(id, A); delete $('amp').dataset.touched; }, 'Intensidad máxima: ' + A + ' A.'); });
+$('valleBtn').addEventListener('click', e => act(e.currentTarget, (d, id) => d.schedule(id, true), 'Listo: solo cargará en horas baratas.'));
+$('libreBtn').addEventListener('click', e => act(e.currentTarget, (d, id) => d.schedule(id, false), 'Listo: cargará a cualquier hora.'));
+const untilTxt = () => { const k = num($('untilK').value); $('untilEur').textContent = k > 0 ? 'Unos ' + nf(k / (+cfg().cons || 16) * 100, 0) + ' km y ' + eur(k * pS(tar(), 'v') * TAX) + ' en horas baratas.' : ''; };
+$('untilK').addEventListener('input', untilTxt);
+$('untilBtn').addEventListener('click', e => { const k = num($('untilK').value); if (!(k > 0)) { msg('cmsg', 'Escribe cuántos kWh quieres cargar.', true); return; } act(e.currentTarget, (d, id) => d.until(id, k), 'Se parará al llegar a ' + nf(k, 0) + ' kWh.'); });
+
+/* Añadir y quitar cargadores */
+$('nMarca').innerHTML = Object.entries(MARCAS).map(([k, m]) => `<option value="${k}">${esc(m.n)}</option>`).join('');
+const newKey = () => [...crypto.getRandomValues(new Uint8Array(32))].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('');
+const ocppUrl = c => L.gw.replace(/^http/, 'ws') + 'ocpp/' + c.cred.key + '/';
+function drawConns() {
+  const ok = !!L.gw; $('gwOff').hidden = ok; $('gwOn').hidden = !ok; const m = MARCAS[$('nMarca').value];
+  $('nFields').innerHTML = m.f.map(([k, lab, t]) => `<label for="n-${k}">${esc(lab)}</label><input id="n-${k}" type="${t}" autocomplete="off" autocapitalize="off" spellcheck="false">`).join(''); $('nNota').textContent = m.nota;
+  $('conns').innerHTML = !ok ? '' : cfg().conns.map(c => `<div class="panel"><div class="row"><h3>${esc((MARCAS[c.marca] || {}).n || c.marca)}</h3><button class="btn small" data-del="${esc(c.id)}">Quitar</button></div>${c.marca === 'ocpp'
+    ? `<p class="note">En la app o la web de configuración de tu cargador, busca «OCPP» y pon esta dirección. Si pide un identificador aparte, vale cualquier nombre corto, como «garaje».</p><input readonly aria-label="Dirección OCPP" value="${esc(ocppUrl(c))}"><button class="btn" data-copy="${esc(c.id)}">Copiar dirección</button><p class="note">Es privada: quien la tenga puede hacerse pasar por tu cargador. Al cambiarla, la app de la marca puede dejar de ver el cargador hasta que la quites.</p>`
+    : `<p class="note">${esc(c.cred.user || c.cred.serial || '')}</p>`}</div>`).join('');
+}
+$('nMarca').addEventListener('change', drawConns);
+$('nAdd').addEventListener('click', async () => {
+  const marca = $('nMarca').value, m = MARCAS[marca], cred = {}; for (const [k, lab] of m.f) { cred[k] = $('n-' + k).value.trim(); if (!cred[k]) { msg('nmsg', 'Falta: ' + lab + '.', true); return; } }
+  if (marca === 'ocpp') { if (cfg().conns.some(c => c.marca === 'ocpp')) { msg('nmsg', 'Ya tienes la dirección OCPP arriba: vale para todos tus cargadores OCPP.'); return; } cred.key = newKey(); }
+  const c = { id: 'c' + Date.now().toString(36), marca, cred }; $('nAdd').disabled = true; msg('nmsg', 'Conectando con ' + m.n + '…');
+  try { const ds = await Cargadores.pasarela(c, L.gw, () => { }).devices(); cfg().conns.push(c); await Store.saveCfg(); drawConns();
+    msg('nmsg', marca === 'ocpp' ? 'Listo. Pon la dirección de arriba en tu cargador y pulsa «Buscar cargadores».' : ds.length ? 'Conectado: ' + ds.map(x => x.name).join(', ') + '.' : 'Los datos valen, pero no hay cargadores en esa cuenta.'); await connect(true); }
+  catch (e) { msg('nmsg', errMsg(e, m.n), true); } $('nAdd').disabled = false; });
+$('conns').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy) { const c = cfg().conns.find(x => x.id === b.dataset.copy); try { await navigator.clipboard.writeText(ocppUrl(c)); msg('nmsg', 'Dirección copiada.'); } catch (x) { msg('nmsg', 'Selecciónala y cópiala a mano.', true); } }
+  if (b.dataset.del) { cfg().conns = cfg().conns.filter(x => x.id !== b.dataset.del); await Store.saveCfg(); drawConns(); msg('nmsg', 'Cargador quitado. Sus cargas siguen guardadas.'); await connect(false); } });
+$('nFind').addEventListener('click', async () => { msg('nmsg', 'Buscando…'); await connect(true); msg('nmsg', L.devs.length ? 'Cargadores: ' + L.devs.map(d => d.name).join(', ') + '.' : 'Todavía no se ha conectado ninguno.', !L.devs.length); });
+$('gwSave').addEventListener('click', async () => { let g = $('gwUrl').value.trim(); if (g && !/^https?:\/\//.test(g)) g = 'https://' + g; g = g.replace(/\/*$/, '/');
+  if (g.length > 1 && !await Cargadores.buscar(g)) { msg('nmsg', 'Ahí no responde un servidor de Mi cargador, o no permite esta web.', true); return; } cfg().gw = g.length > 1 ? g : ''; await Store.saveCfg(); await findGw(); drawConns(); msg('nmsg', 'Guardado.'); });
+
+/* ---------- Factura de la luz ---------- */
+let editL = null, fileL = null;
+const listLuz = () => listOf('luz');
+const luzDias = b => Math.max(1, Math.round((ld(b.fin) - ld(b.ini)) / 864e5) + (b.incl === false ? 0 : 1));
+/* Lo que cargó el coche dentro de una factura: hora a hora, solo las horas del periodo */
+function luzCoche(b) { const a = ld(b.ini), z = ld(b.fin); z.setDate(z.getDate() + 1); const o = { k: 0, p: 0, l: 0, v: 0, n: 0 };
+  for (const r of listOf('casa')) { let hit = false; for (const h of hoursOf(r)) if (h.d >= a && h.d < z) { o.k += h.k; o[h.p] += h.k; hit = true; } if (hit) o.n++; } return o; }
+const luzSplit = b => { const t = (+b.kp || 0) + (+b.kl || 0) + (+b.kv || 0); return t > 0 ? { p: b.kp / t * b.kwh, l: b.kl / t * b.kwh, v: b.kv / t * b.kwh, est: false } : { p: b.kwh * .29, l: b.kwh * .26, v: b.kwh * .45, est: true }; };
+/* Precio de la energía de la factura, sin impuestos; si no lo trae, el de la tarifa elegida */
+const luzTar = b => b.pp > 0 || b.pl > 0 || b.pv > 0 ? { tx: false, e: { p: +b.pp || +b.pv || +b.pl, l: +b.pl || +b.pp || +b.pv, v: +b.pv || +b.pl || +b.pp }, pt: { p1: 0, p2: 0 }, d: 0 } : tar();
+function luzCosteCoche(b) { const c = luzCoche(b), t = luzTar(b); return { ...c, eur: cfg().solo ? b.eur : Math.min(b.eur, (c.p * pS(t, 'p') + c.l * pS(t, 'l') + c.v * pS(t, 'v')) * TAX) }; }
+/* La misma factura con otra tarifa */
+function luzCon(b, t) { const s = luzSplit(b), d = luzDias(b), k1 = +b.kw1 || cfg().kw1, k2 = +b.kw2 || +b.kw1 || cfg().kw2;
+  return (s.p * pS(t, 'p') + s.l * pS(t, 'l') + s.v * pS(t, 'v')) * TAX + d * ((k1 * potS(t, 'p1') + k2 * potS(t, 'p2') + BONO) * TAX + CONTADOR * 1.21); }
+const okOffer = o => { const n = k => +o[k]; return o && o.compania && ['punta', 'llano', 'valle'].every(k => n(k) > .02 && n(k) < .8) && ['potencia_punta', 'potencia_valle'].every(k => n(k) >= 0 && n(k) < .6); };
+const offerTar = o => ({ n: o.compania + (o.tarifa ? ' ' + o.tarifa : ''), tx: !!o.con_impuestos, e: { p: +o.punta, l: +o.llano, v: +o.valle }, pt: { p1: +o.potencia_punta, p2: +o.potencia_valle }, d: 0, o });
+const safeUrl = u => /^https:\/\//.test(String(u || '')) ? String(u) : '';
+function luzCard() { const b = listLuz()[0]; $('luzMini').textContent = b ? (() => { const c = luzCosteCoche(b); return 'Última factura: ' + eur(b.eur) + (c.k > 0 ? '. El coche, unos ' + eur(c.eur) + '.' : '.'); })() : 'Añade tu factura y verás qué parte es del coche y si pagas de más.'; }
+function renderLuz() {
+  const bs = listLuz(), b = bs.find(x => x.id === L.luz) || bs[0]; $('luzOn').hidden = !b; $('luzEmpty').hidden = !!b; if (!b) return;
+  const c = luzCosteCoche(b), pct = b.eur > 0 ? Math.min(100, 100 * c.eur / b.eur) : 0, days = luzDias(b);
+  $('luzT').textContent = (b.comp ? b.comp + ', ' : '') + fday(ld(b.ini)) + ' a ' + fday(ld(b.fin)); $('luzEur').textContent = eur(b.eur);
+  $('luzSub').textContent = nf(b.kwh, 0) + ' kWh en ' + days + ' días, a ' + eur(b.eur / b.kwh, 3) + ' el kWh con todo incluido';
+  $('luzSplit').innerHTML = `<i class="c-casa" style="width:${pct.toFixed(1)}%"></i><i class="c-fix" style="width:${(100 - pct).toFixed(1)}%"></i>`;
+  $('luzLg').innerHTML = `<li><i class="c-casa"></i>Coche <b>${eur(c.eur)}</b></li>` + (cfg().solo ? '' : `<li><i class="c-fix"></i>Resto de la casa y lo fijo <b>${eur(b.eur - c.eur)}</b></li>`);
+  $('luzCar').textContent = !c.k ? 'No tengo cargas en casa de esas fechas. Conecta tu cargador o apúntalas y sabré qué parte es del coche.' : c.k > b.kwh * 1.02 ? 'Ojo: tus cargas suman ' + nf(c.k, 0) + ' kWh, más de lo que dice la factura. ¿Está el cargador en otro contador?' : cfg().solo ? 'Este contrato es solo para el cargador. La app cuenta ' + nf(c.k, 0) + ' kWh de cargas y la factura dice ' + nf(b.kwh, 0) + '.' : 'El coche gastó ' + nf(c.k, 0) + ' kWh en ' + c.n + (c.n === 1 ? ' carga' : ' cargas') + ': el ' + Math.round(100 * c.k / b.kwh) + ' % de la energía de casa. Cuento solo la energía con impuestos, no lo fijo.';
+  $('luzUse').hidden = !(b.pp > 0 || b.pl > 0 || b.pv > 0);
+  const of = (cfg().offers && cfg().offers.list || []).filter(okOffer).map(offerTar), rows = [...Object.entries(cfg().t).filter(([k, t]) => k !== 'mia' || JSON.stringify(t.e) !== JSON.stringify(PRESETS.mia.e)).map(([, t]) => t), ...of].map(t => ({ t, v: luzCon(b, t) })).sort((x, y) => x.v - y.v), mx = Math.max(b.eur, ...rows.map(r => r.v)), best = rows[0];
+  const save = best ? b.eur - best.v : 0, yr = save / days * 365;
+  $('luzBest').textContent = !best ? '' : save > 1 ? 'Con ' + best.t.n + ' habrías pagado ' + eur(save) + ' menos: unos ' + eur(yr, 0) + ' al año.' : 'Tu factura ya está entre las más baratas de esta lista.';
+  $('luzCmp').innerHTML = `<div class="bar me"><span>Tu factura</span><div><span style="width:${(100 * b.eur / mx).toFixed(1)}%"></span></div><b>${eur(b.eur)}</b></div>` + rows.map((r, i) => { const o = r.t.o, u = o && safeUrl(o.url), vu = o && safeUrl(o.valoracion_url);
+    return `<div class="bar${i === 0 && save > 1 ? ' best' : ''}"><span>${esc(r.t.n)}${o ? `<small>${[o.valoracion && 'Opiniones: ' + (vu ? `<a href="${esc(vu)}" target="_blank" rel="noopener">${esc(o.valoracion)}</a>` : esc(o.valoracion)), o.permanencia && esc(o.permanencia), u && `<a href="${esc(u)}" target="_blank" rel="noopener">Ver oferta</a>`].filter(Boolean).join(' · ')}</small>` : ''}</span><div><span style="width:${(100 * r.v / mx).toFixed(1)}%"></span></div><b>${eur(r.v)}</b></div>`; }).join('');
+  $('luzNote').textContent = 'Cálculo con tu consumo, tu potencia e impuestos (IVA 21 % e impuesto eléctrico 5,11 %).' + (luzSplit(b).est ? ' La factura no trae el reparto por horas, así que uso uno típico.' : '') + ' Las tarifas de ejemplo son de noviembre de 2026' + (of.length ? ' y las ofertas se buscaron el ' + fday(new Date(cfg().offers.at)) : '') + '. Confírmalas antes de contratar.';
+  $('luzFind').hidden = !L.web; $('luzCnmc').hidden = false;
+  $('listLuz').innerHTML = bs.map(x => `<button class="it" data-id="${esc(x.id)}"><span class="ico casa"><svg><use href="#i-file"/></svg></span><span><span class="t">${esc(fday(ld(x.ini)) + ' a ' + fday(ld(x.fin)))}</span><span class="s">${esc(x.comp || 'Factura de la luz')}, ${nf(x.kwh, 0)} kWh</span></span><span class="a">${eur(x.eur)}<small>${nf(x.eur / x.kwh, 3)} €/kWh</small></span></button>`).join('');
+}
+const LF = { lKwh: 'kwh', lEur: 'eur', lKp: 'kp', lKl: 'kl', lKv: 'kv', lPp: 'pp', lPl: 'pl', lPv: 'pv', lKw1: 'kw1', lKw2: 'kw2', lT1: 't1', lT2: 't2' };
+const lfmt = (k, v) => +v > 0 ? (+v).toLocaleString('es-ES', { maximumFractionDigits: k === 'eur' ? 2 : k[0] === 'k' ? 3 : 6, useGrouping: false }) : '';
+function fillLuz(b) { for (const [id, k] of Object.entries(LF)) if (b[k] !== undefined && b[k] !== null) $(id).value = lfmt(k, b[k]); for (const [id, k] of [['lIni', 'ini'], ['lFin', 'fin']]) if (/^\d{4}-\d\d-\d\d$/.test(b[k] || '')) $(id).value = b[k]; if (b.comp) $('lComp').value = String(b.comp).slice(0, 60); }
+function openLuz(r) { editL = r || null; fileL = null; $('fLuz').reset(); $('lRead').hidden = true; $('lDel').hidden = !r; msg('lmsg', r && r.attName ? 'Archivo guardado: ' + r.attName : ''); if (r) fillLuz(r); $('lMore').open = !!r; $('dlgLuz').showModal(); }
+const PROMPT_LUZ = 'Extrae los datos de esta factura de electricidad española (tarifa 2.0TD). Devuelve SOLO un objeto JSON: {"comp": comercializadora, "ini": "AAAA-MM-DD" inicio del periodo facturado, "fin": "AAAA-MM-DD" fin del periodo, "eur": total a pagar con impuestos, "kwh": consumo total del periodo, "kp": kWh en punta (P1), "kl": kWh en llano (P2), "kv": kWh en valle (P3), "pp": precio €/kWh en punta sin impuestos y con los descuentos ya aplicados, "pl": lo mismo en llano, "pv": lo mismo en valle, "kw1": kW contratados en punta, "kw2": kW contratados en valle, "t1": precio de la potencia punta en €/kW y día sin impuestos, "t2": lo mismo en valle}. Los números, con punto decimal. Si hay un precio único, repítelo en los tres. No inventes: usa null si un dato no aparece.';
+function guessLuz(text) { const T = text.replace(/\s+/g, ' '), g = {}, D = '(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](20\\d\\d)', m = T.match(new RegExp(D + '\\s*(?:a|al|-|–|hasta(?: el)?)\\s*' + D, 'i')), N = '(\\d[\\d.]*(?:,\\d+)?)';
+  if (m) { g.ini = m[3] + '-' + p2(m[2]) + '-' + p2(m[1]); g.fin = m[6] + '-' + p2(m[5]) + '-' + p2(m[4]); }
+  const f = re => { const x = T.match(new RegExp(re, 'i')); return x ? num(x[1]) : null; };
+  g.eur = f('(?:total (?:a pagar|importe(?: factura)?|factura)|importe (?:total|factura)|total)[^0-9€]{0,30}' + N + '\\s*€'); g.kwh = f('consumo (?:total|facturado|en el periodo|del periodo)?[^0-9]{0,40}' + N + '\\s*kwh');
+  for (const [k, n] of [['kp', 'punta'], ['kl', 'llano'], ['kv', 'valle']]) g[k] = f(n + '[^0-9]{0,20}' + N + '\\s*kwh'); if (!g.kwh && g.kp && g.kl && g.kv) g.kwh = g.kp + g.kl + g.kv;
+  const c = T.match(/iberdrola|endesa|naturgy|repsol|totalenergies|octopus|holaluz|visalia|plenitude|podo|lucera|curenergía|energía xxi|edp/i); if (c) g.comp = c[0][0].toUpperCase() + c[0].slice(1); return clean(g); }
+$('lFile').addEventListener('change', () => { fileL = $('lFile').files[0] || null; $('lRead').hidden = !fileL; msg('lmsg', ''); });
+$('lRead').addEventListener('click', async () => { if (!fileL) return; const pdf = /pdf/i.test(fileL.type || fileL.name); $('lRead').disabled = true; msg('lmsg', 'Leyendo la factura…');
+  try { let g = null;
+    if (L.sample) { if (pdf) { const t = await pdfText(fileL), h = guessLuz(t); g = Object.assign(h, clean(await L.sample.json(PROMPT_LUZ + '\n\nTexto de la factura:\n' + t).catch(() => ({})))); } else g = clean(await L.sample.json(PROMPT_LUZ, { images: [fileL] })); }
+    else if (cfg().ai && (cfg().ai.key || '').trim()) g = clean(await readAnthropic(fileL, pdf, PROMPT_LUZ)); else g = guessLuz(pdf ? await pdfText(fileL) : await ocr(fileL));
+    const n = Object.keys(g).length; if (n) fillLuz(g); $('lMore').open = true; msg('lmsg', n ? 'He rellenado lo que he encontrado. Compáralo con la factura antes de guardar.' : 'No he encontrado los datos. Rellénalos a mano.', !n);
+  } catch (e) { msg('lmsg', 'No pude leerla (' + (e.message || e.code || 'error') + '). Rellénala a mano.', true); } $('lRead').disabled = false; });
+$('fLuz').addEventListener('submit', async ev => { ev.preventDefault(); const r = Object.assign({}, editL || {}, { k: 'luz', comp: $('lComp').value.trim(), ini: $('lIni').value, fin: $('lFin').value, s: $('lFin').value + 'T00:00' }); for (const [id, k] of Object.entries(LF)) { const v = num($(id).value); r[k] = isFinite(v) ? v : 0; }
+  if (!r.ini || !r.fin || ld(r.fin) <= ld(r.ini)) return msg('lmsg', 'Revisa las fechas: el fin va después del inicio.', true); if (!(r.eur > 0) || !(r.kwh > 0)) return msg('lmsg', 'Pon el total en euros y los kWh.', true);
+  const sum = r.kp + r.kl + r.kv; if (sum > 0 && Math.abs(sum - r.kwh) > Math.max(2, r.kwh * .03)) return msg('lmsg', 'Punta, llano y valle suman ' + nf(sum, 0) + ' kWh y el total dice ' + nf(r.kwh, 0) + '. Revísalo.', true);
+  if (Math.max(r.pp, r.pl, r.pv) > 1) return msg('lmsg', 'El precio del kWh parece demasiado alto. Va en euros, por ejemplo 0,152.', true);
+  if (!r.id) r.id = 'l' + Date.now().toString(36) + hash(Math.random()); if (fileL) try { await Att.put('a' + r.id, fileL); r.att = 'a' + r.id; r.attName = fileL.name; } catch (e) { }
+  try { await Store.put(r); L.luz = r.id; $('dlgLuz').close(); all(); showTab('luz'); } catch (e) { msg('lmsg', 'No se pudo guardar: ' + (e.code || e.message || 'error'), true); } });
+$('lCancel').addEventListener('click', () => $('dlgLuz').close());
+$('lDel').addEventListener('click', async () => { if (!editL) return; const a = editL.att; await Store.del(editL.id); if (a) Att.del(a).catch(() => { }); $('dlgLuz').close(); all(); });
+$('listLuz').addEventListener('click', e => { const c = e.target.closest('.it'); if (!c) return; if ((L.luz || (listLuz()[0] || {}).id) === c.dataset.id) openLuz(Store.recs.get(c.dataset.id)); else { L.luz = c.dataset.id; renderLuz(); window.scrollTo(0, 0); } });
+$('luzEdit').addEventListener('click', () => openLuz(Store.recs.get(L.luz) || listLuz()[0]));
+$('luzUse').addEventListener('click', async () => { const b = Store.recs.get(L.luz) || listLuz()[0], c = cfg(), old = c.t.mia || PRESETS.mia, t = luzTar(b); c.t.mia = { n: b.comp ? 'Mi tarifa (' + b.comp + ')' : 'Mi tarifa', tx: false, e: t.e, pt: { p1: +b.t1 || potS(old, 'p1'), p2: +b.t2 || +b.t1 || potS(old, 'p2') }, d: 0 }; c.act = 'mia'; if (b.kw1 > 0) { c.kw1 = b.kw1; c.kw2 = b.kw2 || b.kw1; } await Store.saveCfg(); fillAjustes(); all(); msg('luzMsg', 'Hecho: tus cargas se calculan ahora con los precios de esta factura.'); });
+/* Sondeo de mercado: búsqueda web de Claude. No se envía ningún dato de la factura. */
+$('luzFind').addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; msg('luzMsg', 'Buscando ofertas y opiniones. Puede tardar un minuto…');
+  try { const o = await L.sample.json('Busca en la web tarifas de electricidad 2.0TD para hogares en España que se puedan contratar hoy (' + ymd(new Date()) + '), sobre todo las que tienen horas valle baratas para cargar un coche eléctrico, y la nota media de opiniones de cada comercializadora (Trustpilot, OCU u otra fuente). Devuelve SOLO JSON: {"ofertas":[{"compania":texto,"tarifa":texto,"punta":€/kWh,"llano":€/kWh,"valle":€/kWh,"potencia_punta":€/kW y día,"potencia_valle":€/kW y día,"con_impuestos":true si esos precios ya llevan impuestos,"permanencia":texto corto o null,"valoracion":texto corto como "4,2/5 en Trustpilot" o null,"valoracion_url":url o null,"url":url de la página de donde sale el precio}]}. Entre 4 y 8 ofertas. Si es precio único, repítelo en los tres periodos. Incluye solo ofertas cuyos precios hayas visto en una página; no inventes ninguno.', { webSearch: true });
+    const list = (o && Array.isArray(o.ofertas) ? o.ofertas : []).filter(x => okOffer(x) && safeUrl(x.url)).slice(0, 8); if (!list.length) throw new Error('sin resultados con precio y fuente');
+    cfg().offers = { at: Date.now(), list }; await Store.saveCfg(); renderLuz(); msg('luzMsg', list.length + ' ofertas añadidas a la comparación. Abre cada una para confirmar el precio.');
+  } catch (x) { msg('luzMsg', 'No pude completar la búsqueda (' + (x.message || x.code || 'error') + '). Prueba otra vez o usa el comparador de la CNMC.', true); } b.disabled = false; });
+for (const id of ['luzGo', 'luzGo2']) $(id).addEventListener('click', () => showTab('luz'));
+for (const id of ['addLuz', 'addLuz2']) $(id).addEventListener('click', () => openLuz());
+$('optLuz').addEventListener('click', () => { $('dlgAdd').close(); openLuz(); });
 
 /* ---------- Ajustes ---------- */
 $('fuT').addEventListener('change', () => { const f = FUEL[$('fuT').value]; $('fuL').value = f.l100; $('fuE').value = f.eur; });
@@ -638,25 +725,25 @@ $('save').addEventListener('click', async () => {
   const c = cfg(); c.ini = $('ini').value || ''; c.kw1 = n('kw1') || 3.45; c.kw2 = n('kw2') || c.kw1; c.ext = n('ext'); c.solo = $('solo').checked; c.cons = n('cons') || 16; c.fuel = { type: $('fuT').value, l100: n('fuL') || FUEL[$('fuT').value].l100, eur: n('fuE') || FUEL[$('fuT').value].eur };
   try { await Store.saveCfg(); msg('tmsg', 'Guardado.'); } catch (e) { msg('tmsg', 'No se pudo guardar.', true); } fillAjustes(); all(); });
 $('connSave').addEventListener('click', async () => {
-  const c = cfg(); c.v2c.key = $('vKey').value.trim(); c.v2c.proxy = $('vProxy').value.trim(); c.ai = { key: $('aKey').value.trim(), model: $('aModel').value };
-  await Store.saveCfg(); msg('kmsg', 'Guardado. Probando V2C…'); L.v2c = false; L.status = null;
-  if (!c.v2c.key) { msg('kmsg', 'Guardado.'); all(); return; }
-  try { pickDriver(); const d = await drv().devices(); msg('kmsg', d.length ? 'V2C conectado: ' + d.map(x => x.tag || x.deviceId).join(', ') + '. Trayendo cargas…' : 'La clave funciona, pero no hay cargadores en tu cuenta.'); if (d.length) { await v2cInit(true); msg('kmsg', 'V2C conectado: ' + d.map(x => x.tag || x.deviceId).join(', ') + '.'); } }
-  catch (e) { msg('kmsg', errMsg(e), true); } });
+  const c = cfg(); c.v2c.key = $('vKey').value.trim(); c.ai = { key: $('aKey').value.trim(), model: $('aModel').value }; await Store.saveCfg();
+  if (!c.v2c.key) { msg('kmsg', 'Guardado.'); await connect(false); return; } msg('kmsg', 'Guardado. Probando V2C…');
+  try { const d = await drivers().find(x => x.id === 'v2c').devices(); await connect(true); msg('kmsg', d.length ? 'V2C conectado: ' + d.map(x => x.name).join(', ') + '.' : 'La clave funciona, pero no hay cargadores en tu cuenta.'); }
+  catch (e) { msg('kmsg', errMsg(e, 'V2C'), true); } });
 $('tNew').addEventListener('click', async () => { const id = 't' + Date.now().toString(36); cfg().t[id] = Object.assign(JSON.parse(JSON.stringify(tar())), { n: 'Nueva tarifa' }); cfg().act = id; await Store.saveCfg(); fillAjustes(); $('tName').focus(); $('tName').select(); });
 $('tDel').addEventListener('click', async () => { const ks = Object.keys(cfg().t); if (ks.length < 2) return; delete cfg().t[cfg().act]; cfg().act = Object.keys(cfg().t)[0]; await Store.saveCfg(); fillAjustes(); all(); msg('tmsg', 'Tarifa borrada.'); });
 
 /* Copia de seguridad */
-const backup = () => JSON.stringify({ app: 'mi-cargador', v: 1, fecha: new Date().toISOString(), cfg: cfg(), recs: [...Store.recs.values()] });
+/* Sin claves ni contraseñas: la copia se puede guardar en cualquier sitio */
+const backup = () => JSON.stringify({ app: 'mi-cargador', v: 1, fecha: new Date().toISOString(), cfg: Object.assign({}, cfg(), { conns: undefined, v2c: undefined, ai: undefined, gw: undefined }), recs: [...Store.recs.values()] });
 $('bkOut').addEventListener('click', () => { const txt = backup(); $('bkTxt').hidden = false; $('bkTxt').value = txt; $('bkBtns').hidden = false; $('bkApply').hidden = true;
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'mi-cargador-' + ymd(new Date()) + '.json'; document.body.append(a); a.click(); a.remove(); } catch (e) { }
-  msg('bmsg', 'Si no se ha descargado, copia el texto y guárdalo. Las facturas adjuntas no van en la copia.'); });
+  msg('bmsg', 'Si no se ha descargado, copia el texto y guárdalo. No lleva las facturas adjuntas ni tus claves de acceso.'); });
 $('bkCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('bkTxt').value); msg('bmsg', 'Copiado.'); } catch (e) { $('bkTxt').select(); msg('bmsg', 'Selecciónalo y cópialo a mano.'); } });
 $('bkIn').addEventListener('click', () => { $('bkTxt').hidden = false; $('bkTxt').value = ''; $('bkTxt').placeholder = 'Pega aquí la copia, o elige el archivo .json'; $('bkBtns').hidden = false; $('bkApply').hidden = false; $('bkFile').click(); });
 $('bkFile').addEventListener('change', async () => { const f = $('bkFile').files[0]; if (f) { $('bkTxt').value = await f.text(); restore(); } });
 $('bkApply').addEventListener('click', restore);
 async function restore() { try { const o = JSON.parse($('bkTxt').value); if (o.app !== 'mi-cargador' || !Array.isArray(o.recs)) throw new Error('formato');
-    Store.cfg = Object.assign(DEF_CFG(), o.cfg || {}); await Store.saveCfg(); await Store.putMany(o.recs.filter(r => r && r.id && r.k && r.s));
+    { const n = o.cfg || {}, c = cfg(), b = DEF_CFG(); Store.cfg = Object.assign(b, n, { v2c: n.v2c || c.v2c, ai: n.ai || c.ai, conns: n.conns || c.conns, gw: n.gw || c.gw }); } await Store.saveCfg(); await Store.putMany(o.recs.filter(r => r && r.id && r.k && r.s));
     msg('bmsg', 'Restauradas ' + o.recs.length + ' entradas.'); fillAjustes(); all(); } catch (e) { msg('bmsg', 'Esa copia no es válida.', true); } }
 $('moveLocal').addEventListener('click', async () => { const rs = Store.localOnly || []; await Store.putMany(rs); Store.localOnly = []; msg('bmsg', 'Subidas ' + rs.length + ' entradas a tu cuenta.'); fillAjustes(); all(); });
 $('wipe').addEventListener('click', async () => { for (const id of [...Store.recs.keys()]) await Store.del(id); Store.cfg = DEF_CFG(); await Store.saveCfg(); Att.clear().catch(() => {}); msg('bmsg', 'Datos borrados.'); fillAjustes(); all(); });
@@ -685,19 +772,23 @@ function loadDemo() {
     const kwh = Math.round((9 + rnd() * 11) * 10) / 10, e = new Date(s.getTime() + kwh / 3.3 * 3600e3);
     Store.recs.set('d' + ymd(s), { id: 'd' + ymd(s), k: 'casa', src: 'V2C', s: lstr(s), e: lstr(e), kwh }); }
   const out = [['Zunder', 'Zarautz', 34, 18.9], ['Tesla Supercharger', 'Irun', 42.5, 17.85], ['Ionity', 'Burgos', 40, 27.6], ['Iberdrola', 'Donostia', 22, 11.4], ['Zunder', 'Hernani', 31.2, 16.85]];
+  const lm = new Date(now.getFullYear(), now.getMonth(), 0), l1 = new Date(now.getFullYear(), now.getMonth() - 1, 1); Store.cfg.solo = false; Store.cfg.act = 'visalia'; // factura del mes pasado
+  const lb = { id: 'dl1', k: 'luz', comp: 'Iberdrola', ini: ymd(l1), fin: ymd(lm), s: ymd(lm) + 'T00:00', kw1: 4.6, kw2: 4.6, kwh: 412, kp: 88, kl: 96, kv: 228, pp: .1686, pl: .1686, pv: .1686, t1: .1068, t2: .1068 };
+  lb.eur = Math.round(luzCon(lb, { tx: false, e: { p: .1686, l: .1686, v: .1686 }, pt: { p1: .1068, p2: .1068 }, d: 0 }) * 100) / 100; Store.recs.set(lb.id, lb);
   out.forEach(([prov, place, kwh, eur], i) => { const s = new Date(now - (6 + i * 11) * 864e5); s.setHours(11 + i, 15, 0, 0); Store.recs.set('df' + i, { id: 'df' + i, k: 'fuera', src: 'manual', prov, place, kwh, eur, s: lstr(s) }); });
   msg('gmsg', 'Demostración con datos de ejemplo: puedes tocar todo, no se guarda nada.');
 }
 function maybeWelcome() { if (!cfg().onb) openWelcome(); }
 if (DEMO) loadDemo(); else Store.loadLocal(); all();
+const poll = ms => setInterval(() => { if (document.visibilityState === 'visible' && L.on) live(); }, ms);
 (async () => {
-  if (DEMO) return;
-  if (typeof window.claude !== 'object' || !window.claude) { maybeWelcome(); if ((cfg().v2c.key || '').trim()) { await v2cInit(false); setInterval(() => { if (document.visibilityState === 'visible' && L.v2c) v2cLive(); }, 120000); } return; }
+  if (DEMO) { await connect(false); return; }
+  if (typeof window.claude !== 'object' || !window.claude) { maybeWelcome(); await findGw(); drawConns(); await connect(false); poll(120000); return; }
   msg('gmsg', 'Conectando con tu cuenta…');
   if (await Store.tryClaude()) msg('gmsg', ''); else msg('gmsg', 'No pude abrir tu almacenamiento en Claude; uso este dispositivo.');
   fillAjustes(); all(); maybeWelcome();
-  try { L.sample = await claude.use('sample'); if (L.sample) { const lim = await L.sample.limits().catch(() => ({})); L.sampleImg = !!(lim && lim.images); } } catch (e) { L.sample = null; }
+  try { L.sample = await claude.use('sample'); if (L.sample) { const lim = await L.sample.limits().catch(() => ({})); L.sampleImg = !!(lim && lim.images); L.web = !!(lim && lim.webSearch); renderLuz(); } } catch (e) { L.sample = null; }
   try { L.mcp = await claude.use('mcp'); } catch (e) { L.mcp = null; }
-  if (L.mcp) { await v2cInit(false); setInterval(() => { if (document.visibilityState === 'visible' && L.v2c) v2cLive(); }, 60000); }
+  if (L.mcp) { await connect(false); poll(60000); }
 })();
 }

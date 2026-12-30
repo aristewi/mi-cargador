@@ -2,7 +2,7 @@
 <html lang="es"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Cuánto te cuesta de verdad cargar el coche eléctrico: en casa (V2C, Wallbox, Easee…) y fuera (Zunder, Tesla, Ionity…).">
+<meta name="description" content="Cuánto te cuesta de verdad cargar el coche eléctrico: en casa (V2C, Wallbox, Easee…) y fuera (Zunder, Tesla, Ionity…), con tu factura de la luz.">
 <meta name="theme-color" content="#14202b">
 <title>Mi cargador</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -62,6 +62,8 @@
   </div>
   <div class="tip" id="tipCard" hidden><svg class="ti"><use href="#i-moon"/></svg><p id="tipTxt"></p><button class="btn small" id="tipBtn" hidden></button></div>
 
+  <button class="luzc" id="luzGo"><svg><use href="#i-file"/></svg><span><b>Factura de la luz</b><small id="luzMini"></small></span><svg><use href="#i-right"/></svg></button>
+
   <div class="hrow"><h2>Últimas cargas</h2><button class="lnk" id="seeAll">Ver todas</button></div>
   <div class="list" id="recent"></div>
 
@@ -90,10 +92,30 @@
   <div class="actions">
     <button class="btn pri" id="addCasa"><svg><use href="#i-pen"/></svg>Apuntar carga</button>
     <button class="btn" id="impCasa"><svg><use href="#i-file"/></svg>Importar CSV</button>
-    <button class="btn" id="syncV2C" hidden><svg><use href="#i-sync"/></svg>Traer de V2C</button>
+    <button class="btn" id="syncAll" hidden><svg><use href="#i-sync"/></svg>Traer cargas</button>
   </div>
+  <button class="btn wide" id="luzGo2"><svg><use href="#i-file"/></svg>Facturas de la luz</button>
   <div class="list" id="listCasa"></div>
   <button class="btn wide" id="moreCasa" hidden>Ver más</button>
+</section>
+
+<section id="luz" class="view" hidden>
+  <h1>Factura de la luz</h1>
+  <div id="luzEmpty" class="panel"><h3>¿Cuánto de tu factura es el coche?</h3><p class="note">Sube el PDF o una foto. La app saca los datos, separa lo que gastó el coche y compara tu factura con otras tarifas.</p><button class="btn pri" id="addLuz2"><svg><use href="#i-cam"/></svg>Añadir factura</button></div>
+  <div id="luzOn" hidden>
+    <div class="hero one"><div><p class="sub" id="luzT"></p><p class="big" id="luzEur"></p><p class="sub2" id="luzSub"></p></div>
+      <div class="split" id="luzSplit" aria-hidden="true"></div><ul class="splitlg" id="luzLg"></ul></div>
+    <p class="note" id="luzCar"></p>
+    <div class="actions"><button class="btn pri" id="addLuz"><svg><use href="#i-plus"/></svg>Añadir otra</button><button class="btn" id="luzEdit">Corregir datos</button><button class="btn" id="luzUse">Usar sus precios como mi tarifa</button></div>
+    <h2>¿Pagarías menos con otra?</h2>
+    <p id="luzBest"></p>
+    <div id="luzCmp" class="offers"></div>
+    <div class="actions"><button class="btn y" id="luzFind" hidden>Buscar ofertas de hoy</button><a class="btn" id="luzCnmc" href="https://comparador.cnmc.gob.es/" target="_blank" rel="noopener">Comparador oficial de la CNMC</a></div>
+    <div class="msg" id="luzMsg" role="status"></div>
+    <p class="note" id="luzNote"></p>
+    <h2>Tus facturas</h2>
+    <div class="list" id="listLuz"></div>
+  </div>
 </section>
 
 <section id="fuera" class="view" hidden>
@@ -109,24 +131,27 @@
 
 <section id="control" class="view" hidden>
   <h1>Cargador</h1>
-  <div id="ctlOff" class="panel"><h3>Conecta tu V2C</h3>
-    <p class="note">Pon tu clave API de V2C en Ajustes → Conexiones, o abre la app dentro de Claude con el conector de V2C. Así verás su estado, podrás bloquearlo y cambiar la potencia.</p>
-    <p class="note">¿Tienes Wallbox, Easee, Zaptec, Ohme o Tesla? Contrólalo desde su app y trae aquí su historial con «Importar CSV».</p>
-    <button class="btn" id="goConn">Ir a Conexiones</button></div>
+  <div id="ctlOff" class="panel"><h3>Conecta tu cargador</h3>
+    <p class="note">Aquí verás si está cargando y podrás iniciar o pausar, bloquearlo y cambiar la potencia. Funciona con V2C, Wallbox, Easee, Zaptec, go-e y cualquier cargador con OCPP.</p>
+    <p class="note">¿El tuyo no se puede conectar? Trae su historial con «Importar CSV» y tendrás los costes igual.</p>
+    <button class="btn pri" id="goConn">Conectar un cargador</button></div>
   <div id="ctlOn" hidden>
     <label for="devSel">Cargador</label><select id="devSel"></select>
-    <div class="panel"><div class="row"><h3>Bloqueo</h3><span class="meta" id="lockSt">—</span></div>
-      <p class="note">Bloqueado no empieza cargas nuevas.</p><button class="btn pri" id="lockBtn" disabled>—</button></div>
-    <div class="panel"><div class="row"><h3>Potencia máxima</h3><span class="eur" id="ampV">— A</span></div>
+    <div class="panel"><h3 id="nowSt">—</h3><p class="meta" id="nowTxt"></p>
+      <div class="actions"><button class="btn pri" id="goBtn" disabled>Iniciar carga</button><button class="btn" id="stopBtn" disabled>Pausar</button></div></div>
+    <div class="panel" id="pLock"><div class="row"><h3>Bloqueo</h3><span class="meta" id="lockSt">—</span></div>
+      <p class="note">Bloqueado no empieza cargas nuevas.</p><button class="btn" id="lockBtn" disabled>—</button></div>
+    <div class="panel" id="pAmp"><div class="row"><h3>Potencia máxima</h3><span class="eur" id="ampV">— A</span></div>
       <input type="range" id="amp" min="6" max="32" step="1" value="16" aria-label="Intensidad en amperios">
       <p class="meta" id="ampKw"></p><p class="warn" id="ampW"></p>
-      <button class="btn pri" id="ampBtn" disabled>Aplicar</button></div>
-    <div class="panel"><h3>Horario</h3><p class="meta" id="sched">—</p>
-      <p class="note">«Solo horas baratas»: de lunes a viernes de 00:00 a 08:00 y el fin de semana entero. Los festivos entre semana el cargador no los sabe.</p>
-      <p class="note" id="schedNote" hidden>Con la clave API, el horario se programa desde la app de V2C. Dentro de Claude se puede desde aquí.</p>
+      <button class="btn" id="ampBtn" disabled>Aplicar</button></div>
+    <div class="panel" id="pUntil"><h3>Parar al llegar a</h3><div class="g2"><div><label for="untilK">kWh</label><input id="untilK" inputmode="decimal" placeholder="20"></div></div><p class="meta" id="untilEur"></p>
+      <button class="btn" id="untilBtn" disabled>Poner límite</button></div>
+    <div class="panel" id="pSched"><h3>Horario</h3><p class="meta" id="sched">—</p>
+      <p class="note" id="schedNote"></p>
       <div class="actions"><button class="btn y" id="valleBtn" disabled>Solo horas baratas</button><button class="btn" id="libreBtn" disabled>A cualquier hora</button></div></div>
     <div class="msg" id="cmsg" role="status"></div>
-    <button class="btn wide" id="refresh"><svg><use href="#i-sync"/></svg>Actualizar estado</button>
+    <div class="actions"><button class="btn" id="refresh"><svg><use href="#i-sync"/></svg>Actualizar estado</button><button class="btn" id="syncCtl">Traer cargas</button></div>
   </div>
 </section>
 
@@ -157,12 +182,22 @@
   <div class="msg" id="tmsg" role="status"></div>
 
   <details class="grp" id="connGrp"><summary>Conexiones</summary>
-    <p class="note" id="connClaude" hidden>Dentro de Claude, V2C usa tu conector y las facturas se leen con Claude. Aquí no hace falta nada.</p>
+    <p class="note" id="connClaude" hidden>Dentro de Claude, V2C usa tu conector y las facturas se leen con Claude. Wallbox, Easee, Zaptec, go-e y OCPP solo se pueden conectar en la versión web de la app: Claude no deja que esta página hable con ellos.</p>
     <div id="connBox">
+      <div id="conns"></div>
+      <div id="gwOn" hidden>
+        <label for="nMarca">Añadir un cargador</label><select id="nMarca"></select>
+        <div id="nFields"></div><p class="note" id="nNota"></p>
+        <p class="note">Tus datos de acceso se guardan en este navegador y pasan por tu servidor solo para hablar con la marca.</p>
+        <div class="actions"><button class="btn pri" id="nAdd">Conectar</button><button class="btn" id="nFind">Buscar cargadores</button></div>
+      </div>
+      <p class="note" id="gwOff">Para Wallbox, Easee, Zaptec, go-e u OCPP hace falta el servidor de la app (gratis en Cloudflare; está explicado en el README). Si ya lo tienes, abre la app desde su dirección o ponla aquí abajo.</p>
+      <label for="gwUrl">Dirección de tu servidor (si abres la app desde otra web)</label><input id="gwUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mi-cargador.tu-cuenta.workers.dev"><button class="btn" id="gwSave">Guardar dirección</button>
+      <div class="msg" id="nmsg" role="status"></div>
+      <h3>V2C</h3>
       <label for="vKey">Clave API de V2C</label><input id="vKey" type="password" autocomplete="off" spellcheck="false">
-      <p class="note">Para traer tus cargas y controlar el cargador. Sácala en v2c.cloud → Usuario (arriba a la izquierda) → API → «Obtener token». Se guarda solo en este navegador.</p>
-      <label for="vProxy">Proxy para V2C (opcional)</label><input id="vProxy" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mi-proxy.workers.dev">
-      <p class="note">Solo si el navegador no deja conectar con V2C. En el README tienes uno listo para Cloudflare.</p>
+      <p class="note">Sácala en v2c.cloud → Usuario (arriba a la izquierda) → API → «Obtener token». Se guarda solo en este navegador.</p>
+      <h3>Lectura de facturas</h3>
       <label for="aKey">Clave de Anthropic (opcional)</label><input id="aKey" type="password" autocomplete="off" spellcheck="false">
       <label for="aModel">Modelo</label><select id="aModel"><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recomendado)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más barato)</option></select>
       <p class="note">Para leer facturas y capturas con IA. Sin clave, la app lee los PDF y reconoce el texto de las fotos en el propio móvil, con menos acierto. Cada lectura cuesta céntimos en tu cuenta de Anthropic.</p>
@@ -195,6 +230,7 @@
 <dialog id="dlgAdd" class="sheet" aria-labelledby="daT">
   <h2 id="daT">Añadir</h2>
   <button class="opt" id="optFoto"><svg><use href="#i-cam"/></svg><span><b>Factura o captura de una recarga fuera</b><small>Zunder, Tesla, Ionity… la app lee los datos</small></span></button>
+  <button class="opt" id="optLuz"><svg><use href="#i-file"/></svg><span><b>Factura de la luz de casa</b><small>Cuánto es del coche y si pagas de más</small></span></button>
   <button class="opt" id="optFuera"><svg><use href="#i-pin"/></svg><span><b>Recarga fuera, a mano</b><small>Importe, kWh y lugar</small></span></button>
   <button class="opt" id="optCasa"><svg><use href="#i-home"/></svg><span><b>Carga en casa, a mano</b><small>Hora de inicio, fin y kWh</small></span></button>
   <button class="opt" id="optCsv"><svg><use href="#i-file"/></svg><span><b>Importar historial (CSV)</b><small>De tu cargador o de una app de recarga</small></span></button>
@@ -243,6 +279,25 @@
   <div class="actions"><button type="submit" class="btn pri" value="ok">Guardar</button><button type="button" class="btn" id="fCancel">Cancelar</button><button type="button" class="btn bad" id="fDel" hidden>Borrar</button></div>
 </form></dialog>
 
+<dialog id="dlgLuz" class="sheet" aria-labelledby="dlT"><form method="dialog" id="fLuz">
+  <h2 id="dlT">Factura de la luz</h2>
+  <label for="lFile">PDF o foto de la factura</label><input type="file" id="lFile" accept="application/pdf,image/*">
+  <button type="button" class="btn y wide" id="lRead" hidden>Leer los datos</button>
+  <div class="msg" id="lmsg" role="status"></div>
+  <label for="lComp">Compañía</label><input id="lComp" autocomplete="off">
+  <div class="g2"><div><label for="lIni">Desde</label><input type="date" id="lIni" required></div><div><label for="lFin">Hasta</label><input type="date" id="lFin" required></div></div>
+  <div class="g2"><div><label for="lEur">Total, €</label><input id="lEur" inputmode="decimal" required></div><div><label for="lKwh">Consumo, kWh</label><input id="lKwh" inputmode="decimal" required></div></div>
+  <details id="lMore" class="more"><summary>Horas, precios y potencia (para comparar mejor)</summary>
+    <p class="note">kWh en cada periodo</p>
+    <div class="g3"><div><label for="lKp">Punta</label><input id="lKp" inputmode="decimal"></div><div><label for="lKl">Llano</label><input id="lKl" inputmode="decimal"></div><div><label for="lKv">Valle</label><input id="lKv" inputmode="decimal"></div></div>
+    <p class="note">€/kWh sin impuestos</p>
+    <div class="g3"><div><label for="lPp">Punta</label><input id="lPp" inputmode="decimal"></div><div><label for="lPl">Llano</label><input id="lPl" inputmode="decimal"></div><div><label for="lPv">Valle</label><input id="lPv" inputmode="decimal"></div></div>
+    <div class="g2"><div><label for="lKw1">kW contratados, punta</label><input id="lKw1" inputmode="decimal"></div><div><label for="lKw2">kW contratados, valle</label><input id="lKw2" inputmode="decimal"></div></div>
+    <div class="g2"><div><label for="lT1">Potencia punta, €/kW y día</label><input id="lT1" inputmode="decimal"></div><div><label for="lT2">Potencia valle, €/kW y día</label><input id="lT2" inputmode="decimal"></div></div>
+  </details>
+  <div class="actions"><button type="submit" class="btn pri" value="ok">Guardar</button><button type="button" class="btn" id="lCancel">Cancelar</button><button type="button" class="btn bad" id="lDel" hidden>Borrar</button></div>
+</form></dialog>
+
 <dialog id="dlgCasa" class="sheet" aria-labelledby="dcT"><form method="dialog" id="fCasa">
   <h2 id="dcT">Carga en casa</h2>
   <div class="g2"><div><label for="cDate">Empezó el día</label><input type="date" id="cDate" required></div><div><label for="cStart">a las</label><input type="time" id="cStart" required></div></div>
@@ -267,5 +322,6 @@
   <div class="actions"><button type="submit" class="btn pri" id="csvGo" disabled>Importar</button><button type="button" class="btn" id="csvCancel">Cancelar</button></div>
 </form></dialog>
 
+<script src="cargadores.js"></script>
 <script src="app.js"></script>
 </body></html>
