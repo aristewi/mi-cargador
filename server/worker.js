@@ -22,6 +22,7 @@ export default {
       if (!(q.headers.get('Sec-WebSocket-Protocol') || '').split(',').some(x => x.trim() === 'ocpp1.6')) return new Response('Solo OCPP 1.6J', { status: 400 });
       return central(env, seg[1]).fetch(new Request('https://central/?id=' + encodeURIComponent(id), q));
     }
+    if (seg[0] === 'compartir') return Response.redirect(u.origin + '/?compartido=1', 303); // solo si aún no está el service worker
     if (seg[0] !== 'api' && seg[0] !== 'v2c') return env.ASSETS.fetch(q);
 
     const origin = q.headers.get('Origin') || '', ok = !origin || origin === u.origin || (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).includes(origin);

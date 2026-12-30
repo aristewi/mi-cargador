@@ -122,10 +122,22 @@
 <section id="fuera" class="view" hidden>
   <h1>Fuera de casa</h1>
   <div class="actions">
-    <button class="btn pri" id="addFuera"><svg><use href="#i-cam"/></svg>Añadir factura o captura</button>
-    <button class="btn" id="impFuera"><svg><use href="#i-file"/></svg>Importar CSV</button>
+    <button class="btn pri" id="addFuera"><svg><use href="#i-cam"/></svg>Añadir facturas o capturas</button>
+    <button class="btn" id="impFuera"><svg><use href="#i-pen"/></svg>Apuntar a mano</button>
   </div>
   <div id="provSum" class="chips"></div>
+  <details class="grp"><summary>Traer recargas de otras apps</summary>
+    <p class="note" id="traeAndroid">Abre la factura en la app de la red, pulsa Compartir y elige «Mi cargador». Para que salga ahí, instala antes esta app en tu móvil.</p>
+    <p class="note" id="traeOtros">Descarga las facturas en la app de la red y súbelas aquí. Puedes elegir varias a la vez, aunque sean de redes distintas.</p>
+    <p class="note">Las recargas que ya tengas salen desmarcadas, así no se repiten.</p>
+    <button class="btn" id="instalar" hidden>Instalar en este móvil</button>
+    <ul class="redes">
+      <li><b>Acciona Recarga</b> Historial de recargas y descarga de facturas en la app.</li>
+      <li><b>Tesla</b> Facturas en el historial de carga de tu cuenta. Si te deja descargar el historial en CSV, súbelo igual.</li>
+      <li><b>Zunder</b> En la app puedes descargar y compartir cada factura.</li>
+      <li><b>Endesa X Way</b> Historial y facturas en la app On Your Way.</li>
+      <li><b>Electromaps y otras</b> Haz una captura del historial, o usa la factura si te la dan.</li>
+    </ul></details>
   <div class="list" id="listFuera"></div>
   <button class="btn wide" id="moreFuera" hidden>Ver más</button>
 </section>
@@ -185,24 +197,15 @@
   <details class="grp" id="connGrp"><summary>Conexiones</summary>
     <p class="note" id="connClaude" hidden>Dentro de Claude, V2C usa tu conector y las facturas se leen con Claude. Wallbox, Easee, Zaptec, go-e y OCPP solo se pueden conectar en la versión web de la app: Claude no deja que esta página hable con ellos.</p>
     <div id="connBox">
-      <div id="conns"></div>
-      <div id="gwOn" hidden>
-        <label for="nMarca">Añadir un cargador</label><select id="nMarca"></select>
-        <div id="nFields"></div><p class="note" id="nNota"></p>
-        <p class="note">Tus datos de acceso se guardan en este navegador y pasan por tu servidor solo para hablar con la marca.</p>
-        <div class="actions"><button class="btn pri" id="nAdd">Conectar</button><button class="btn" id="nFind">Buscar cargadores</button></div>
-      </div>
-      <p class="note" id="gwOff">Para Wallbox, Easee, Zaptec, go-e u OCPP hace falta el servidor de la app (gratis en Cloudflare; está explicado en el README). Si ya lo tienes, abre la app desde su dirección o ponla aquí abajo.</p>
-      <label for="gwUrl">Dirección de tu servidor (si abres la app desde otra web)</label><input id="gwUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mi-cargador.tu-cuenta.workers.dev"><button class="btn" id="gwSave">Guardar dirección</button>
-      <div class="msg" id="nmsg" role="status"></div>
-      <h3>V2C</h3>
-      <label for="vKey">Clave API de V2C</label><input id="vKey" type="password" autocomplete="off" spellcheck="false">
-      <p class="note">Sácala en v2c.cloud → Usuario (arriba a la izquierda) → API → «Obtener token». Se guarda solo en este navegador.</p>
+      <button class="btn pri" id="setConn">Conectar o quitar cargadores</button>
       <h3>Lectura de facturas</h3>
       <label for="aKey">Clave de Anthropic (opcional)</label><input id="aKey" type="password" autocomplete="off" spellcheck="false">
       <label for="aModel">Modelo</label><select id="aModel"><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recomendado)</option><option value="claude-haiku-5-5">Claude Haiku 5.5 (más barato)</option></select>
       <p class="note">Para leer facturas y capturas con IA. Sin clave, la app lee los PDF y reconoce el texto de las fotos en el propio móvil, con menos acierto. Cada lectura cuesta céntimos en tu cuenta de Anthropic.</p>
-      <button class="btn pri" id="connSave">Guardar y probar</button>
+      <button class="btn" id="connSave">Guardar clave</button>
+      <details class="more"><summary>Servidor de la app</summary>
+        <p class="note" id="gwOff">Para conectar cargadores que no son V2C hace falta el servidor de la app. Si la abres desde su dirección, ya está listo. Si no, ponla aquí.</p>
+        <label for="gwUrl">Dirección del servidor</label><input id="gwUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mi-cargador.tu-cuenta.workers.dev"><button class="btn" id="gwSave">Guardar dirección</button></details>
       <div class="msg" id="kmsg" role="status"></div>
     </div>
   </details>
@@ -230,12 +233,22 @@
 
 <dialog id="dlgAdd" class="sheet" aria-labelledby="daT">
   <h2 id="daT">Añadir</h2>
-  <button class="opt" id="optFoto"><svg><use href="#i-cam"/></svg><span><b>Factura o captura de una recarga fuera</b><small>Zunder, Tesla, Ionity… la app lee los datos</small></span></button>
-  <button class="opt" id="optLuz"><svg><use href="#i-file"/></svg><span><b>Factura de la luz de casa</b><small>Cuánto es del coche y si pagas de más</small></span></button>
-  <button class="opt" id="optFuera"><svg><use href="#i-pin"/></svg><span><b>Recarga fuera, a mano</b><small>Importe, kWh y lugar</small></span></button>
-  <button class="opt" id="optCasa"><svg><use href="#i-home"/></svg><span><b>Carga en casa, a mano</b><small>Hora de inicio, fin y kWh</small></span></button>
-  <button class="opt" id="optCsv"><svg><use href="#i-file"/></svg><span><b>Importar historial (CSV)</b><small>De tu cargador o de una app de recarga</small></span></button>
+  <button class="opt main" id="optFoto"><svg><use href="#i-file"/></svg><span><b>Subir facturas, capturas o historial</b><small>De la luz, de Zunder, Acciona, Tesla… Elige una o varias: la app reconoce qué es cada una.</small></span></button>
+  <h3>Apuntar a mano</h3>
+  <button class="opt" id="optFuera"><svg><use href="#i-pin"/></svg><span><b>Recarga fuera de casa</b><small>Importe, kWh y lugar</small></span></button>
+  <button class="opt" id="optCasa"><svg><use href="#i-home"/></svg><span><b>Carga en casa</b><small>Hora de inicio, fin y kWh</small></span></button>
   <button class="btn wide" id="addClose">Cancelar</button>
+</dialog>
+<input type="file" id="anyFile" accept="application/pdf,image/*,.csv,text/csv" multiple hidden>
+
+<dialog id="dlgConn" class="sheet" aria-labelledby="dnT">
+  <h2 id="dnT">Conecta tu cargador</h2>
+  <div id="conns"></div>
+  <label for="nMarca">Marca</label><select id="nMarca"></select>
+  <div id="nFields"></div><p class="note" id="nNota"></p>
+  <div class="msg" id="nmsg" role="status"></div>
+  <div class="actions"><button class="btn pri" id="nAdd">Conectar</button><button class="btn" id="nFind" hidden>Ya está puesta, buscar</button><button class="btn" id="nClose">Cerrar</button></div>
+  <p class="note">Tus datos de acceso se guardan en este navegador y pasan por el servidor de la app solo para hablar con la marca.</p>
 </dialog>
 
 <dialog id="dlgWelcome" class="sheet" aria-labelledby="dwT">
@@ -268,22 +281,24 @@
 
 <dialog id="dlgFuera" class="sheet" aria-labelledby="dfT"><form method="dialog" id="fFuera">
   <h2 id="dfT">Recarga fuera de casa</h2>
-  <label for="fFile">Factura o captura (opcional)</label><input type="file" id="fFile" accept="application/pdf,image/*">
-  <div id="fReadBox" hidden><button type="button" class="btn y wide" id="fRead">Leer los datos de la imagen</button></div>
+  <label for="fFile">Facturas o capturas (opcional)</label><input type="file" id="fFile" accept="application/pdf,image/*" multiple>
+  <div id="fReadBox" hidden><button type="button" class="btn y wide" id="fRead">Leer otra vez</button></div>
   <div class="msg" id="fmsg" role="status"></div>
-  <div id="fMulti" hidden><div id="fMultiList"></div><button type="button" class="btn pri wide" id="fMultiSave">Añadir</button><p class="note">O rellena abajo una sola recarga a mano.</p></div>
+  <div id="fMulti" hidden><div id="fMultiList"></div><button type="button" class="btn pri wide" id="fMultiSave">Añadir</button></div>
+  <div id="fManual">
   <label for="fProv">Dónde</label><select id="fProv"></select>
   <div class="g2"><div><label for="fDate">Fecha</label><input type="date" id="fDate" required></div><div><label for="fTime">Hora</label><input type="time" id="fTime"></div></div>
   <div class="g2"><div><label for="fEur">Pagado, €</label><input id="fEur" inputmode="decimal" required></div><div><label for="fKwh">kWh</label><input id="fKwh" inputmode="decimal"></div></div>
   <label for="fPlace">Lugar</label><input id="fPlace" autocomplete="off">
   <label for="fNote">Nota</label><input id="fNote" autocomplete="off">
-  <div class="actions"><button type="submit" class="btn pri" value="ok">Guardar</button><button type="button" class="btn" id="fCancel">Cancelar</button><button type="button" class="btn bad" id="fDel" hidden>Borrar</button></div>
+  </div>
+  <div class="actions"><button type="submit" class="btn pri" value="ok" id="fSave">Guardar</button><button type="button" class="btn" id="fCancel">Cancelar</button><button type="button" class="btn bad" id="fDel" hidden>Borrar</button></div>
 </form></dialog>
 
 <dialog id="dlgLuz" class="sheet" aria-labelledby="dlT"><form method="dialog" id="fLuz">
   <h2 id="dlT">Factura de la luz</h2>
   <label for="lFile">PDF o foto de la factura</label><input type="file" id="lFile" accept="application/pdf,image/*">
-  <button type="button" class="btn y wide" id="lRead" hidden>Leer los datos</button>
+  <button type="button" class="btn y wide" id="lRead" hidden>Leer otra vez</button>
   <div class="msg" id="lmsg" role="status"></div>
   <label for="lComp">Compañía</label><input id="lComp" autocomplete="off">
   <div class="g2"><div><label for="lIni">Desde</label><input type="date" id="lIni" required></div><div><label for="lFin">Hasta</label><input type="date" id="lFin" required></div></div>
