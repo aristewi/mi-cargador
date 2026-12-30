@@ -155,3 +155,5 @@ dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(
 .offers small{display:block;color:var(--mut);font-size:13px}.offers a{color:var(--cheap)}
 a.btn{text-decoration:none}
 #devSel{margin-bottom:12px}.panel input+.btn,.panel .g2+.btn,.panel .meta+.btn,.panel .warn+.btn,#gwUrl+.btn{margin-top:10px}#connBox h3{margin-top:22px}
+.redes{list-style:none;margin:10px 0 0;padding:0}.redes li{padding:10px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut)}.redes b{display:block;color:var(--ink);font-weight:600}
+.opt.main{border:2px solid var(--cheap)}#dlgAdd h3{margin:16px 0 8px}

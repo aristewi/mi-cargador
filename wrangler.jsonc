@@ -2,6 +2,8 @@
   "name": "mi-cargador",
   "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*", "/v2c/*", "/ocpp/*"] },
   "durable_objects": { "bindings": [{ "name": "CENTRAL", "class_name": "Central" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Central"] }]

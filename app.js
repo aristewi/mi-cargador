@@ -15,7 +15,7 @@ const PRESETS = {
   total:   { n: 'TotalEnergies Programa Tu Ahorro', tx: false, e: { p: .164, l: .094, v: .066 }, pt: { p1: .086, p2: .086 }, d: 0 },
   octopus: { n: 'Octopus Go', tx: true, e: { p: .382, l: .382, v: .139 }, pt: { p1: .1184, p2: .0986 }, d: 0 }
 };
-const PROVS = ['Zunder', 'Tesla Supercharger', 'Ionity', 'Iberdrola', 'Endesa X Way', 'Repsol (Waylet)', 'Plenitude', 'Wenea', 'Electromaps', 'Atlante', 'Fastned', 'Electrolinera / otro'];
+const PROVS = ['Zunder', 'Tesla Supercharger', 'Ionity', 'Iberdrola', 'Endesa X Way', 'Repsol (Waylet)', 'Plenitude', 'Wenea', 'Acciona Recarga', 'Electromaps', 'Atlante', 'Fastned', 'Powerdot', 'Moeve', 'Shell Recharge', 'Electrolinera / otro'];
 const HOME_APPS = ['V2C', 'Wallbox', 'Easee', 'Zaptec', 'Ohme', 'Tesla Wall Connector', 'Pod Point', 'Circontrol', 'go-e', 'OCPP', 'Otro cargador'];
 const DEF_CFG = () => ({ act: 'mia', t: JSON.parse(JSON.stringify(PRESETS)), kw1: 3.45, kw2: 3.45, ext: 0, ini: '', solo: false, cons: 16, fuel: { type: 'gasolina', l100: 6.5, eur: 1.44 }, v2c: { dev: '', key: '', proxy: '' }, ai: { key: '', model: 'claude-sonnet-5-5' }, hide: [], gw: '', conns: [], dev: '' });
 const FUEL = { gasolina: { n: 'gasolina', l100: 6.5, eur: 1.44 }, diesel: { n: 'diésel', l100: 5.5, eur: 1.61 } };
@@ -283,7 +283,7 @@ function ampTxt() { const A = +$('amp').value, kw = A * 230 / 1000, lim = Math.m
   $('ini').value = c.ini || ''; $('kw1').value = c.kw1; $('kw2').value = c.kw2; $('ext').value = c.ext; $('solo').checked = !!c.solo; $('cons').value = c.cons; const fu = c.fuel || FUEL.gasolina; $('fuT').value = fu.type || 'gasolina'; $('fuL').value = fu.l100; $('fuE').value = fu.eur;
   $('where').textContent = Store.mode === 'claude' ? 'Tus cargas y gastos se guardan en tu cuenta de Claude (privados). Las facturas adjuntas (PDF/foto) se quedan en este dispositivo.' : 'Tus datos se guardan solo en este navegador. Haz copias de seguridad de vez en cuando.';
   $('moveLocal').hidden = !(Store.mode === 'claude' && Store.localOnly && Store.localOnly.length);
-  $('vKey').value = c.v2c.key || ''; $('gwUrl').value = c.gw || ''; drawConns(); $('aKey').value = (c.ai && c.ai.key) || ''; $('aModel').value = (c.ai && c.ai.model) || 'claude-sonnet-5-5';
+  $('gwUrl').value = c.gw || ''; drawConns(); $('aKey').value = (c.ai && c.ai.key) || ''; $('aModel').value = (c.ai && c.ai.model) || 'claude-sonnet-5-5';
   $('connBox').hidden = !!window.claude; $('connClaude').hidden = !window.claude;
 }
 function all() { renderInicio(); renderCasa(); renderFuera(); renderCtl(); renderLuz(); }
@@ -293,7 +293,8 @@ const tabs = [...document.querySelectorAll('.tabbar [data-t]')];
 function showTab(name) { for (const b of tabs) b.setAttribute('aria-selected', b.dataset.t === (name === 'luz' ? 'casa' : name)); for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== name; window.scrollTo(0, 0); }
 for (const b of tabs) b.addEventListener('click', () => showTab(b.dataset.t));
 $('openSet').addEventListener('click', () => { fillAjustes(); showTab('ajustes'); });
-$('goConn').addEventListener('click', () => { fillAjustes(); showTab('ajustes'); $('connGrp').open = true; $('connGrp').scrollIntoView(); });
+const irConectar = marca => { if (window.claude) { fillAjustes(); showTab('ajustes'); $('connGrp').open = true; $('connGrp').scrollIntoView(); return; } msg('nmsg', ''); drawConns(marca); $('dlgConn').showModal(); };
+for (const id of ['goConn', 'setConn']) $(id).addEventListener('click', () => irConectar()); $('nClose').addEventListener('click', () => $('dlgConn').close());
 $('mPrev').addEventListener('click', () => { const [y, m] = curMonth().split('-').map(Number); L.month = mk(new Date(y, m - 2, 1)); renderInicio(); });
 $('mNext').addEventListener('click', () => { const [y, m] = curMonth().split('-').map(Number); L.month = mk(new Date(y, m, 1)); renderInicio(); });
 $('mbars').addEventListener('click', e => { const b = e.target.closest('.mcol'); if (b) { L.month = b.dataset.k; renderInicio(); } });
@@ -303,10 +304,9 @@ $('recent').addEventListener('click', e => { const c = e.target.closest('.it'); 
 /* Añadir */
 $('fab').addEventListener('click', () => $('dlgAdd').showModal());
 $('addClose').addEventListener('click', () => $('dlgAdd').close());
-$('optFoto').addEventListener('click', () => { $('dlgAdd').close(); openFuera(); setTimeout(() => $('fFile').click(), 50); });
+$('optFoto').addEventListener('click', () => { $('dlgAdd').close(); $('anyFile').click(); });
 $('optFuera').addEventListener('click', () => { $('dlgAdd').close(); openFuera(); });
 $('optCasa').addEventListener('click', () => { $('dlgAdd').close(); openCasa(); });
-$('optCsv').addEventListener('click', () => { $('dlgAdd').close(); openCsv('casa'); });
 /* Bienvenida */
 $('wApp').innerHTML = HOME_APPS.map(p => `<option>${esc(p)}</option>`).join('');
 $('wTar').innerHTML = '<option value="otra">Otra / no está en la lista</option>' + Object.keys(PRESETS).filter(k => k !== 'mia').map(k => `<option value="${k}">${esc(PRESETS[k].n)}</option>`).join('');
@@ -326,17 +326,17 @@ $('wDone').addEventListener('click', async () => {
   c.solo = $('wSolo').checked; if (c.solo) { c.kw1 = c.kw2 = n($('wKw').value) || 3.45; c.ini = $('wIni').value || ''; }
   c.cons = n($('wCons').value) || 16; const f = FUEL[$('wFuel').value]; c.fuel = { type: $('wFuel').value, l100: f.l100, eur: f.eur };
   c.app = $('wApp').value; c.onb = true; await Store.saveCfg(); $('dlgWelcome').close(); all();
-  if (c.app === 'V2C' && !L.mcp && !(c.v2c.key || '').trim()) msg('gmsg', 'Para traer tus cargas de V2C, pon tu clave API en Ajustes → Conexiones.');
-  else if (L.gw && !L.on && c.app !== 'V2C') msg('gmsg', 'Conecta tu cargador en Ajustes → Conexiones para verlo y controlarlo desde aquí.');
+  const marca = { V2C: 'v2c', Wallbox: 'wallbox', Easee: 'easee', Zaptec: 'zaptec', 'go-e': 'goe', OCPP: 'ocpp', Circontrol: 'ocpp' }[c.app];
+  if (!window.claude && $('wCasa').checked && !L.on && marca && marcas()[marca]) irConectar(marca); // un paso menos: directo a conectar
 });
 /* CSV: elegir qué se importa */
-$('csvKind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openCsv(b.dataset.k); });
+$('csvKind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openCsv(b.dataset.k, csv.file); });
 
 /* ---------- Gastos fuera de casa ---------- */
-let editF = null, fileF = null, multi = [];
+let editF = null, fileF = null, filesF = [], multi = [], multiF = [];
 $('fProv').innerHTML = PROVS.map(p => `<option>${esc(p)}</option>`).join('');
 function openFuera(r) {
-  editF = r || null; fileF = null; multi = []; $('fMulti').hidden = true; $('fFile').value = ''; msg('fmsg', ''); $('fReadBox').hidden = true; $('fDel').hidden = !r;
+  editF = r || null; fileF = null; filesF = []; multi = []; multiF = []; $('fFile').multiple = !r; $('fMulti').hidden = true; $('fFile').value = ''; msg('fmsg', ''); $('fReadBox').hidden = true; $('fDel').hidden = !r; manual(true);
   const d = r ? ld(r.s) : new Date();
   $('fProv').value = r && PROVS.includes(r.prov) ? r.prov : (r ? PROVS[PROVS.length - 1] : PROVS[0]);
   $('fDate').value = ymd(d); $('fTime').value = r ? hm(d) : ''; $('fEur').value = r ? nf(+r.eur || 0, 2) : ''; $('fKwh').value = r && r.kwh ? nf(+r.kwh, 2) : '';
@@ -351,8 +351,9 @@ async function viewAtt(id) {
     else { const l = document.createElement('a'); l.href = url; l.target = '_blank'; l.rel = 'noopener'; l.download = a.name || 'factura.pdf'; l.textContent = 'Abrir ' + (a.name || 'factura'); l.className = 'btn'; l.style.display = 'inline-flex'; l.style.alignItems = 'center'; box.append(l); }
   } catch (e) { msg('fmsg', 'No se pudo abrir la factura.', true); }
 }
-$('fFile').addEventListener('change', () => { fileF = $('fFile').files[0] || null; const pdf = fileF && /pdf/i.test(fileF.type || fileF.name);
-  $('fReadBox').hidden = !fileF; msg('fmsg', ''); });
+const manual = on => { $('fManual').hidden = $('fSave').hidden = !on; };
+function setFiles(fs) { filesF = fs; fileF = fs[0] || null; $('fMulti').hidden = true; $('fReadBox').hidden = true; manual(true); msg('fmsg', ''); $('fRead').disabled = false; if (fileF) $('fRead').click(); }
+$('fFile').addEventListener('change', () => setFiles([...$('fFile').files]));
 $('fCancel').addEventListener('click', () => $('dlgFuera').close());
 $('fDel').addEventListener('click', async () => { if (!editF) return; const att = editF.att; await Store.del(editF.id); if (att && ![...Store.recs.values()].some(r => r.att === att)) Att.del(att).catch(() => {}); $('dlgFuera').close(); all(); });
 $('fFuera').addEventListener('submit', async ev => {
@@ -364,6 +365,15 @@ $('fFuera').addEventListener('submit', async ev => {
   if (fileF) { const aid = 'a' + r.id; try { await Att.put(aid, fileF); r.att = aid; r.attName = fileF.name; } catch (e) { msg('fmsg', 'No se pudo guardar el archivo en este dispositivo; guardo el gasto sin él.', true); } }
   try { await Store.put(r); $('dlgFuera').close(); all(); } catch (e) { msg('fmsg', 'No se pudo guardar: ' + (e.code || e.message || 'error'), true); }
 });
+/* Un solo sitio para cualquier archivo: recargas, facturas de la luz e historiales CSV. Lo que no toca ahora espera en la cola. */
+let cola = [];
+const esCsv = f => /csv/i.test(f.type) || /\.csv$/i.test(f.name), abierto = () => document.querySelector('dialog[open]');
+const esLuz = t => [/\bcups\b/i, /2\.0\s?TD/i, /potencia contratada|t[ée]rmino (?:de )?(?:potencia|fijo)/i, /peajes/i, /alquiler[^.]{0,30}(?:contador|equipo)/i, /bono social/i, /per[ií]odo de (?:facturaci|consumo)/i, /punta[\s\S]*llano[\s\S]*valle/i].filter(re => re.test(t)).length >= 2;
+function entrar(fs) { cola = fs.filter(esCsv).map(f => ({ csv: true, f })); const otros = fs.filter(f => !esCsv(f)); if (otros.length) { openFuera(); setFiles(otros); } else siguiente(); }
+async function siguiente() { if (!cola.length || abierto()) return; const x = cola.shift(); if (!x.csv) { openLuz(); setLuz(x.f); return; }
+  const n = x.f.name.toLowerCase(), cab = (await x.f.slice(0, 2000).text()).split(/\r?\n/)[0]; openCsv(!HOME_APPS.some(p => n.includes(p.toLowerCase())) && /€|eur|importe|cost|precio|price|total|amount|pagad/i.test(cab) ? 'fuera' : 'casa', x.f); }
+for (const id of ['dlgFuera', 'dlgLuz', 'dlgCsv']) $(id).addEventListener('close', () => setTimeout(siguiente, 50));
+$('anyFile').addEventListener('change', () => { const fs = [...$('anyFile').files]; $('anyFile').value = ''; if (fs.length) entrar(fs); });
 /* Leer factura: PDF → texto (pdf.js) → heurística (+ Claude si está); foto → Claude */
 function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s); }); }
 async function pdfText(file) {
@@ -383,7 +393,7 @@ function guess(text) {
   for (const p of PROVS) if (T.toLowerCase().includes(p.split(' ')[0].toLowerCase())) { g.proveedor = p; break; }
   return g;
 }
-const PROMPT = 'Extrae las recargas de coche eléctrico de esta factura, recibo o captura de pantalla (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol, etc.). Devuelve SOLO un objeto JSON: {"recargas": [ {"proveedor": texto, "fecha": "AAAA-MM-DD", "hora": "HH:MM" o null, "kwh": número o null, "importe": número (total pagado con IVA, en euros), "lugar": texto o null} ]}. Una entrada por cada recarga distinta que aparezca. Si es una factura que agrupa varias recargas sin detalle de cada una, devuelve una sola entrada con el total. No inventes: usa null si un dato no aparece. Si el año no aparece, usa ' + new Date().getFullYear() + '.';
+const PROMPT = 'Extrae las recargas de coche eléctrico de esta factura, recibo o captura de pantalla (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol, etc.). Devuelve SOLO un objeto JSON: {"recargas": [ {"proveedor": texto, "fecha": "AAAA-MM-DD", "hora": "HH:MM" o null, "kwh": número o null, "importe": número (total pagado con IVA, en euros), "lugar": texto o null} ]}. Una entrada por cada recarga distinta que aparezca. Si es una factura que agrupa varias recargas sin detalle de cada una, devuelve una sola entrada con el total. No inventes: usa null si un dato no aparece. Si el documento no es de recargas sino la factura de electricidad de una casa o local, devuelve {"luz": true}. Si el año no aparece, usa ' + new Date().getFullYear() + '.';
 function applyGuess(g) {
   if (g.proveedor) { const p = PROVS.find(x => String(g.proveedor).toLowerCase().includes(x.split(' ')[0].toLowerCase())); $('fProv').value = p || PROVS[PROVS.length - 1]; if (!p && !$('fNote').value) $('fNote').value = String(g.proveedor).slice(0, 60); }
   if (g.fecha && /^\d{4}-\d\d-\d\d$/.test(g.fecha)) $('fDate').value = g.fecha;
@@ -415,39 +425,48 @@ function guessMany(text) { // listas de historial: una recarga por cada importe,
     else if (g.kwh && out.length && !out[out.length - 1].kwh) out[out.length - 1].kwh = g.kwh; }
   return out;
 }
+const modoLee = () => L.sample ? 'Leyendo con Claude' : (cfg().ai && (cfg().ai.key || '').trim()) ? 'Leyendo con tu clave de Anthropic' : 'Leyendo en este dispositivo';
+async function leer(file) { // un archivo → lista de recargas
+  const pdf = /pdf/i.test(file.type || file.name); let list = [];
+  if (L.sample) {
+    if (pdf) { const text = await pdfText(file), g = guess(text); if (esLuz(text)) return { luz: true }; try { list = asList(await L.sample.json(PROMPT + '\n\nTexto del documento:\n' + text)).map(clean); } catch (e) { } if (!list.length) list = [g]; else if (list.length === 1) list[0] = Object.assign({}, g, list[0]); }
+    else list = asList(await L.sample.json(PROMPT, { images: [file] })).map(clean); }
+  else if (cfg().ai && (cfg().ai.key || '').trim()) list = asList(await readAnthropic(file, pdf)).map(clean);
+  else { const text = pdf ? await pdfText(file) : await ocr(file), many = guessMany(text); if (esLuz(text)) return { luz: true }; list = many.length > 1 ? many : [Object.assign({}, many[0], clean(guess(text)))]; }
+  if (list.some(g => g && g.luz === true)) return { luz: true };
+  return list.filter(g => g && (+g.importe > 0 || +g.kwh > 0 || g.fecha));
+}
 $('fRead').addEventListener('click', async () => {
-  if (!fileF) return; const pdf = /pdf/i.test(fileF.type || fileF.name); $('fRead').disabled = true; $('fMulti').hidden = true; multi = [];
-  try {
-    let list = [];
-    if (L.sample) { msg('fmsg', 'Leyendo con Claude…');
-      if (pdf) { const text = await pdfText(fileF); const g = guess(text); try { list = asList(await L.sample.json(PROMPT + '\n\nTexto del documento:\n' + text)).map(clean); } catch (e) { } if (!list.length) list = [g]; else if (list.length === 1) list[0] = Object.assign({}, g, list[0]); }
-      else list = asList(await L.sample.json(PROMPT, { images: [fileF] })).map(clean); }
-    else if (cfg().ai && (cfg().ai.key || '').trim()) { msg('fmsg', 'Leyendo con tu clave de Anthropic…'); list = asList(await readAnthropic(fileF, pdf)).map(clean); }
-    else { msg('fmsg', pdf ? 'Leyendo el PDF…' : 'Leyendo la foto en el móvil (la primera vez tarda un poco)…');
-      const text = pdf ? await pdfText(fileF) : await ocr(fileF), many = guessMany(text);
-      list = many.length > 1 ? many : [Object.assign(guess(text), many[0] || {})]; }
-    list = list.filter(g => g && (+g.importe > 0 || +g.kwh > 0 || g.fecha));
-    if (!list.length) msg('fmsg', 'No encontré datos de recargas. Rellénalo a mano.', true);
-    else if (list.length === 1) { applyGuess(list[0]); msg('fmsg', 'Revisa los datos antes de guardar.' + (!L.sample && !(cfg().ai && cfg().ai.key) ? ' Lectura básica: con una clave de Anthropic en Ajustes acierta mucho más.' : '')); }
-    else showMulti(list);
-  } catch (e) { msg('fmsg', 'No pude leerla (' + (e.code === 'ai' ? 'Anthropic: ' + e.message : (e.code || e.message || 'error')) + '). Rellénalo a mano.', true); }
+  if (!fileF) return; const fs = filesF, varios = fs.length > 1, basica = !L.sample && !(cfg().ai && cfg().ai.key); $('fRead').disabled = true; $('fMulti').hidden = true; manual(false); multi = [];
+  const list = [], src = [], mal = [], luz = []; let err = null;
+  for (const [i, f] of fs.entries()) {
+    msg('fmsg', modoLee() + (varios ? ' (' + (i + 1) + ' de ' + fs.length + ')…' : '…'));
+    try { const l = await leer(f); if (l.luz) { luz.push({ f }); continue; } if (!l.length) mal.push(f.name); for (const g of l) { list.push(g); src.push(f); } } catch (e) { err = e; mal.push(f.name); }
+    if (filesF !== fs || !$('dlgFuera').open) { $('fRead').disabled = false; return; } // cerró o eligió otros archivos
+  }
+  $('fReadBox').hidden = false; cola.unshift(...luz); if (luz.length && !list.length && !mal.length) { $('fRead').disabled = false; $('dlgFuera').close(); return; } // solo facturas de la luz
+  if (!list.length) { manual(true); msg('fmsg', err ? 'No pude leer ' + (varios ? 'las facturas' : 'la factura') + ' (' + (err.code === 'ai' ? 'Anthropic: ' + err.message : (err.code || err.message || 'error')) + '). Rellénalo a mano.' : 'No encontré datos de recargas. Rellénalo a mano.', true); }
+  else if (list.length === 1 && !varios) { manual(true); applyGuess(list[0]); msg('fmsg', 'Revisa los datos antes de guardar.' + (yaEsta(multiRec(list[0])) ? ' Parece que esta recarga ya la tienes.' : '') + (basica ? ' Lectura básica: con una clave de Anthropic en Ajustes acierta mucho más.' : '')); }
+  else { showMulti(list, src); if (mal.length) msg('fmsg', 'No pude leer: ' + mal.join(', ') + '. Añádelas a mano.', true); }
   $('fRead').disabled = false;
 });
+/* La misma recarga puede llegar por la factura, por una captura y por el CSV: mismo día y mismo importe */
+const yaEsta = r => Store.recs.has(r.id) || (r.eur > 0 && [...Store.recs.values()].some(x => x.k === 'fuera' && x.s.slice(0, 10) === r.s.slice(0, 10) && Math.abs(x.eur - r.eur) < .005));
 const provOf = p => { const x = PROVS.find(v => String(p || '').toLowerCase().includes(v.split(' ')[0].toLowerCase())); return x || PROVS[PROVS.length - 1]; };
 function multiRec(g) { const d = /^\d{4}-\d\d-\d\d$/.test(g.fecha || '') ? g.fecha : ymd(new Date()), t = /^\d\d:\d\d$/.test(g.hora || '') ? g.hora : '00:00', prov = provOf(g.proveedor || $('fProv').value), X = Math.round((+g.importe || 0) * 100) / 100;
   return { id: 'm' + hash(prov + d + t + X + (+g.kwh || '')), k: 'fuera', src: 'factura', s: d + 'T' + t, eur: X, kwh: +g.kwh > 0 ? +g.kwh : 0, prov, place: String(g.lugar || '').slice(0, 80), note: prov === PROVS[PROVS.length - 1] && g.proveedor ? String(g.proveedor).slice(0, 60) : '' }; }
-function showMulti(list) {
-  multi = list.map(multiRec);
-  $('fMultiList').innerHTML = '<b>' + multi.length + ' recargas encontradas</b>' + multi.map((r, i) => { const dup = Store.recs.has(r.id), s = ld(r.s);
-    return `<label class="mi"><input type="checkbox" data-i="${i}"${dup ? '' : ' checked'}><span><b>${esc(r.prov)}</b> · ${esc(fday(s) + (r.s.endsWith('00:00') ? '' : ', ' + hm(s)))} · <b>${eur(r.eur)}</b>${r.kwh ? ' · ' + nf(r.kwh, 2) + ' kWh' : ''}<span class="meta">${esc(r.place || '')}${dup ? (r.place ? ' · ' : '') + 'ya la tenías' : ''}</span></span></label>`; }).join('');
-  $('fMulti').hidden = false; multiCount(); msg('fmsg', 'Revisa la lista: desmarca las que no quieras.');
+function showMulti(list, src) {
+  multi = list.map(multiRec); multiF = src; const vistas = new Set();
+  $('fMultiList').innerHTML = '<b>' + multi.length + (multi.length === 1 ? ' recarga encontrada</b>' : ' recargas encontradas</b>') + multi.map((r, i) => { const dup = yaEsta(r) || vistas.has(r.id), falta = !list[i].fecha ? 'no veo la fecha: añádela aparte' : !(r.eur > 0) ? 'no veo el importe: añádela aparte' : '', s = ld(r.s), nota = [r.place, dup ? 'ya la tenías' : '', falta, new Set(src).size > 1 ? src[i].name : ''].filter(Boolean).join(' · '); vistas.add(r.id);
+    return `<label class="mi"><input type="checkbox" data-i="${i}"${falta ? ' disabled' : dup ? '' : ' checked'}><span><b>${esc(r.prov)}</b> · ${esc(fday(s) + (r.s.endsWith('00:00') ? '' : ', ' + hm(s)))} · <b>${eur(r.eur)}</b>${r.kwh ? ' · ' + nf(r.kwh, 2) + ' kWh' : ''}<span class="meta">${esc(nota)}</span></span></label>`; }).join('');
+  $('fMulti').hidden = false; multiCount(); msg('fmsg', 'Revisa la lista: desmarca las que no quieras.' + (cola.length ? ' Después sigo con la factura de la luz o el historial.' : ''));
 }
 function multiCount() { const n = [...$('fMultiList').querySelectorAll('input:checked')].length; $('fMultiSave').textContent = n ? 'Añadir ' + n + (n === 1 ? ' recarga' : ' recargas') : 'Nada marcado'; $('fMultiSave').disabled = !n; }
 $('fMultiList').addEventListener('change', multiCount);
 $('fMultiSave').addEventListener('click', async () => {
-  const pick = [...$('fMultiList').querySelectorAll('input:checked')].map(c => multi[+c.dataset.i]); if (!pick.length) return;
+  const idx = [...$('fMultiList').querySelectorAll('input:checked')].map(c => +c.dataset.i), pick = idx.map(i => multi[i]); if (!pick.length) return;
   $('fMultiSave').disabled = true;
-  if (fileF) { const aid = 'a' + hash(fileF.name + fileF.size + Date.now()); try { await Att.put(aid, fileF); for (const r of pick) { r.att = aid; r.attName = fileF.name; } } catch (e) { } }
+  for (const f of new Set(idx.map(i => multiF[i]))) { const aid = 'a' + hash(f.name + f.size + Date.now() + Math.random()); try { await Att.put(aid, f); for (const i of idx) if (multiF[i] === f) { multi[i].att = aid; multi[i].attName = f.name; } } catch (e) { } }
   try { await Store.putMany(pick); $('dlgFuera').close(); msg('gmsg', 'Añadidas ' + pick.length + ' recargas fuera de casa.'); all(); }
   catch (e) { msg('fmsg', 'No se pudo guardar: ' + (e.code || e.message || 'error'), true); $('fMultiSave').disabled = false; }
 });
@@ -498,27 +517,30 @@ function pDur(v, head) { v = String(v || '').trim(); if (!v) return 0; const m =
   const n = num(v); if (!isFinite(n)) return 0; return /seg|sec/i.test(head) ? n / 60 : /hora|hour|\(h\)/i.test(head) ? n * 60 : n; }
 const CSVF = {
   casa: [['s', 'Inicio *', /inicio|start|comienzo|desde|begin|fecha|date/i], ['e', 'Fin', /fin\b|final|end|hasta|stop/i], ['dur', 'Duración', /durac|duration|tiempo|time/i], ['kwh', 'kWh *', /kwh|energ|consum/i]],
-  fuera: [['s', 'Fecha *', /fecha|date|inicio|start|d[ií]a/i], ['eur', 'Importe € *', /importe|total|precio|coste|cost|amount|price|€|eur|pagad|charged/i], ['kwh', 'kWh', /kwh|energ|consum/i], ['place', 'Lugar', /ubicaci|lugar|location|site|estaci|station|direcc|address|cargador|charger/i]]
+  fuera: [['s', 'Fecha *', /fecha|date|inicio|start|d[ií]a/i], ['eur', 'Importe € *', /importe|total|precio|coste|cost|amount|price|€|eur|pagad|charged/i, /\btotal\b|^importe/i], ['kwh', 'kWh', /kwh|energ|consum|quantity/i], ['place', 'Lugar', /ubicaci|lugar|location|site|estaci|station|direcc|address|cargador|charger/i]]
 };
 let csv = { kind: 'casa', rows: [], head: [] };
-function openCsv(kind) {
-  csv = { kind, rows: [], head: [] }; $('csvFile').value = ''; $('csvMap').hidden = true; $('csvGo').disabled = true; msg('vmsg', '');
+function openCsv(kind, file) {
+  csv = { kind, rows: [], head: [], file }; $('csvFile').value = ''; $('csvMap').hidden = true; $('csvGo').disabled = true; msg('vmsg', '');
   $('dvT').textContent = kind === 'casa' ? 'Importar cargas de tu cargador' : 'Importar cargas fuera de casa';
-  $('csvHelp').textContent = kind === 'casa' ? 'En la app o la web de tu cargador (V2C Cloud, Wallbox, Easee, Zaptec, Ohme…) busca «Exportar» o «Descargar historial» en formato CSV. Necesito al menos la fecha y hora de inicio y los kWh.' : 'En la app o web de carga (Tesla, Zunder, Ionity…) descarga el historial en CSV si lo ofrece. Necesito al menos la fecha y el importe. Si solo tienes facturas en PDF, añádelas una a una en «Añadir gasto o factura».';
+  $('csvHelp').textContent = kind === 'casa' ? 'En la app o la web de tu cargador (V2C Cloud, Wallbox, Easee, Zaptec, Ohme…) busca «Exportar» o «Descargar historial» en formato CSV. Necesito al menos la fecha y hora de inicio y los kWh.' : 'En la app o web de carga (Tesla, Zunder, Ionity…) descarga el historial en CSV si lo ofrece. Necesito al menos la fecha y el importe. Si solo tienes facturas en PDF, súbelas todas a la vez con el botón +.';
   $('csvApp').innerHTML = (kind === 'casa' ? HOME_APPS : PROVS).map(p => `<option>${esc(p)}</option>`).join('');
   for (const b of document.querySelectorAll('#csvKind [data-k]')) b.setAttribute('aria-checked', b.dataset.k === kind);
-  if (!$('dlgCsv').open) $('dlgCsv').showModal();
+  if (!$('dlgCsv').open) $('dlgCsv').showModal(); if (file) cargarCsv(file);
 }
-$('csvFile').addEventListener('change', async () => {
-  const f = $('csvFile').files[0]; if (!f) return; const rows = parseCSV(await f.text());
+$('csvFile').addEventListener('change', () => { const f = $('csvFile').files[0]; if (f) cargarCsv(f); });
+async function cargarCsv(f) {
+  csv.file = f;
+  const rows = parseCSV(await f.text());
   if (rows.length < 2) { msg('vmsg', 'No encuentro filas en ese archivo.', true); return; }
   csv.head = rows[0].map(h => h.trim()); csv.rows = rows.slice(1); const used = new Set();
-  $('csvCols').innerHTML = CSVF[csv.kind].map(([k, lab, re]) => { let i = csv.head.findIndex((h, j) => !used.has(j) && re.test(h) && !(k === 's' && /fin|end|hasta/i.test(h))); if (i > -1) used.add(i);
+  $('csvCols').innerHTML = CSVF[csv.kind].map(([k, lab, re, mejor]) => { let i = mejor ? csv.head.findIndex((h, j) => !used.has(j) && mejor.test(h)) : -1; if (i < 0) i = csv.head.findIndex((h, j) => !used.has(j) && re.test(h) && !(k === 's' && /fin|end|hasta/i.test(h))); if (i > -1) used.add(i);
     return `<div><label for="m-${k}">${esc(lab)}</label><select id="m-${k}"><option value="-1">—</option>${csv.head.map((h, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${esc(h || 'Columna ' + (j + 1))}</option>`).join('')}</select></div>`; }).join('');
   const lf = f.name.toLowerCase(), apps = csv.kind === 'casa' ? HOME_APPS : PROVS; const a = apps.find(x => lf.includes(x.split(' ')[0].toLowerCase())); if (a) $('csvApp').value = a;
   for (const s of $('csvCols').querySelectorAll('select')) s.addEventListener('change', csvPrev);
   $('csvMap').hidden = false; msg('vmsg', ''); csvPrev();
-});
+}
+const csvNews = rs => rs.filter(r => !Store.recs.has(r.id) && !(r.k === 'fuera' && [...Store.recs.values()].some(x => x.k === 'fuera' && x.src !== 'csv' && x.s.slice(0, 10) === r.s.slice(0, 10) && Math.abs(x.eur - r.eur) < .005)));
 function csvRecs() {
   const g = k => { const el = $('m-' + k); return el ? +el.value : -1; }, out = [], src = $('csvApp').value;
   for (const row of csv.rows) {
@@ -533,7 +555,7 @@ function csvRecs() {
   return out;
 }
 function csvPrev() {
-  const rs = csvRecs(), news = rs.filter(r => !Store.recs.has(r.id));
+  const rs = csvRecs(), news = csvNews(rs);
   $('csvPrev').innerHTML = '<tr><th>' + (csv.kind === 'casa' ? 'Inicio</th><th>Fin</th><th>kWh' : 'Fecha</th><th>Importe</th><th>kWh') + '</th></tr>' +
     rs.slice(0, 5).map(r => `<tr><td>${esc(r.s.replace('T', ' '))}</td><td>${csv.kind === 'casa' ? esc((r.e || '').replace('T', ' ')) : eur(r.eur)}</td><td>${r.kwh ? nf(r.kwh, 2) : '—'}</td></tr>`).join('');
   $('csvCount').textContent = rs.length + ' filas válidas de ' + csv.rows.length + (rs.length - news.length ? ' · ' + (rs.length - news.length) + ' ya estaban' : '');
@@ -541,7 +563,7 @@ function csvPrev() {
 }
 $('csvApp').addEventListener('change', () => { if (!$('csvMap').hidden) csvPrev(); });
 $('csvCancel').addEventListener('click', () => $('dlgCsv').close());
-$('fCsv').addEventListener('submit', async ev => { ev.preventDefault(); const news = csvRecs().filter(r => !Store.recs.has(r.id)); if (!news.length) return;
+$('fCsv').addEventListener('submit', async ev => { ev.preventDefault(); const news = csvNews(csvRecs()); if (!news.length) return;
   $('csvGo').disabled = true; msg('vmsg', 'Guardando ' + news.length + '…');
   try { await Store.putMany(news); $('dlgCsv').close(); msg('gmsg', 'Importadas ' + news.length + (csv.kind === 'casa' ? ' cargas en casa.' : ' cargas fuera.')); all(); }
   catch (e) { msg('vmsg', 'No se pudo guardar: ' + (e.code || e.message), true); $('csvGo').disabled = false; } });
@@ -616,30 +638,37 @@ $('untilK').addEventListener('input', untilTxt);
 $('untilBtn').addEventListener('click', e => { const k = num($('untilK').value); if (!(k > 0)) { msg('cmsg', 'Escribe cuántos kWh quieres cargar.', true); return; } act(e.currentTarget, (d, id) => d.until(id, k), 'Se parará al llegar a ' + nf(k, 0) + ' kWh.'); });
 
 /* Añadir y quitar cargadores */
-$('nMarca').innerHTML = Object.entries(MARCAS).map(([k, m]) => `<option value="${k}">${esc(m.n)}</option>`).join('');
+const V2C_WEB = { n: 'V2C', f: [['key', 'Clave API', 'password']], nota: 'Sácala en v2c.cloud: Usuario (arriba a la izquierda) → API → «Obtener token», y pégala aquí.' };
+const marcas = () => L.gw ? { v2c: V2C_WEB, ...MARCAS } : { v2c: V2C_WEB };
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(32))].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('');
 const ocppUrl = c => L.gw.replace(/^http/, 'ws') + 'ocpp/' + c.cred.key + '/';
-function drawConns() {
-  const ok = !!L.gw; $('gwOff').hidden = ok; $('gwOn').hidden = !ok; const m = MARCAS[$('nMarca').value];
+function drawConns(sel) {
+  const ms = marcas(), k = ms[sel] ? sel : ms[$('nMarca').value] ? $('nMarca').value : 'v2c', m = ms[k]; $('gwOff').hidden = !!L.gw;
+  $('nMarca').innerHTML = Object.entries(ms).map(([i, x]) => `<option value="${i}">${esc(x.n)}</option>`).join(''); $('nMarca').value = k;
   $('nFields').innerHTML = m.f.map(([k, lab, t]) => `<label for="n-${k}">${esc(lab)}</label><input id="n-${k}" type="${t}" autocomplete="off" autocapitalize="off" spellcheck="false">`).join(''); $('nNota').textContent = m.nota;
-  $('conns').innerHTML = !ok ? '' : cfg().conns.map(c => `<div class="panel"><div class="row"><h3>${esc((MARCAS[c.marca] || {}).n || c.marca)}</h3><button class="btn small" data-del="${esc(c.id)}">Quitar</button></div>${c.marca === 'ocpp'
+  const oc = cfg().conns.some(c => c.marca === 'ocpp'); $('nFind').hidden = !(k === 'ocpp' && oc); $('nAdd').hidden = k === 'ocpp' && oc; $('nAdd').textContent = k === 'ocpp' ? 'Crear dirección' : 'Conectar';
+  $('conns').innerHTML = ((cfg().v2c.key || '').trim() ? '<div class="panel"><div class="row"><h3>V2C</h3><button class="btn small" data-del="v2c">Quitar</button></div></div>' : '') + (!L.gw ? '' : cfg().conns.map(c => `<div class="panel"><div class="row"><h3>${esc((MARCAS[c.marca] || {}).n || c.marca)}</h3><button class="btn small" data-del="${esc(c.id)}">Quitar</button></div>${c.marca === 'ocpp'
     ? `<p class="note">En la app o la web de configuración de tu cargador, busca «OCPP» y pon esta dirección. Si pide un identificador aparte, vale cualquier nombre corto, como «garaje».</p><input readonly aria-label="Dirección OCPP" value="${esc(ocppUrl(c))}"><button class="btn" data-copy="${esc(c.id)}">Copiar dirección</button><p class="note">Es privada: quien la tenga puede hacerse pasar por tu cargador. Al cambiarla, la app de la marca puede dejar de ver el cargador hasta que la quites.</p>`
-    : `<p class="note">${esc(c.cred.user || c.cred.serial || '')}</p>`}</div>`).join('');
+    : `<p class="note">${esc(c.cred.user || c.cred.serial || '')}</p>`}</div>`).join(''));
 }
-$('nMarca').addEventListener('change', drawConns);
+$('nMarca').addEventListener('change', () => { msg('nmsg', ''); drawConns(); });
+function conectado() { $('dlgConn').close(); showTab('control'); msg('gmsg', 'Conectado: ' + L.devs.map(d => d.name).join(', ') + '.'); }
 $('nAdd').addEventListener('click', async () => {
-  const marca = $('nMarca').value, m = MARCAS[marca], cred = {}; for (const [k, lab] of m.f) { cred[k] = $('n-' + k).value.trim(); if (!cred[k]) { msg('nmsg', 'Falta: ' + lab + '.', true); return; } }
-  if (marca === 'ocpp') { if (cfg().conns.some(c => c.marca === 'ocpp')) { msg('nmsg', 'Ya tienes la dirección OCPP arriba: vale para todos tus cargadores OCPP.'); return; } cred.key = newKey(); }
+  const marca = $('nMarca').value, m = marcas()[marca], cred = {}; for (const [k, lab] of m.f) { cred[k] = $('n-' + k).value.trim(); if (!cred[k]) { msg('nmsg', 'Falta: ' + lab + '.', true); return; } }
+  if (marca === 'v2c') { const v = cfg().v2c, antes = v.key; v.key = cred.key; $('nAdd').disabled = true; msg('nmsg', 'Conectando con V2C…');
+    try { const ds = await drivers().find(x => x.id === 'v2c').devices(); await Store.saveCfg(); drawConns(); await connect(true); if (ds.length) conectado(); else msg('nmsg', 'La clave funciona, pero no hay cargadores en tu cuenta.', true); }
+    catch (e) { v.key = antes; msg('nmsg', errMsg(e, 'V2C'), true); } $('nAdd').disabled = false; return; }
+  if (marca === 'ocpp') cred.key = newKey();
   const c = { id: 'c' + Date.now().toString(36), marca, cred }; $('nAdd').disabled = true; msg('nmsg', 'Conectando con ' + m.n + '…');
   try { const ds = await Cargadores.pasarela(c, L.gw, () => { }).devices(); cfg().conns.push(c); await Store.saveCfg(); drawConns();
-    msg('nmsg', marca === 'ocpp' ? 'Listo. Pon la dirección de arriba en tu cargador y pulsa «Buscar cargadores».' : ds.length ? 'Conectado: ' + ds.map(x => x.name).join(', ') + '.' : 'Los datos valen, pero no hay cargadores en esa cuenta.'); await connect(true); }
+    msg('nmsg', marca === 'ocpp' ? 'Listo. Copia la dirección de arriba, ponla en tu cargador y vuelve aquí a buscarlo.' : ds.length ? 'Conectado: ' + ds.map(x => x.name).join(', ') + '.' : 'Los datos valen, pero no hay cargadores en esa cuenta.'); await connect(true); if (marca !== 'ocpp' && L.devs.some(d => d.drv.id === c.id)) conectado(); }
   catch (e) { msg('nmsg', errMsg(e, m.n), true); } $('nAdd').disabled = false; });
 $('conns').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.copy) { const c = cfg().conns.find(x => x.id === b.dataset.copy); try { await navigator.clipboard.writeText(ocppUrl(c)); msg('nmsg', 'Dirección copiada.'); } catch (x) { msg('nmsg', 'Selecciónala y cópiala a mano.', true); } }
-  if (b.dataset.del) { cfg().conns = cfg().conns.filter(x => x.id !== b.dataset.del); await Store.saveCfg(); drawConns(); msg('nmsg', 'Cargador quitado. Sus cargas siguen guardadas.'); await connect(false); } });
-$('nFind').addEventListener('click', async () => { msg('nmsg', 'Buscando…'); await connect(true); msg('nmsg', L.devs.length ? 'Cargadores: ' + L.devs.map(d => d.name).join(', ') + '.' : 'Todavía no se ha conectado ninguno.', !L.devs.length); });
+  if (b.dataset.del) { if (b.dataset.del === 'v2c') cfg().v2c.key = ''; cfg().conns = cfg().conns.filter(x => x.id !== b.dataset.del); await Store.saveCfg(); drawConns(); msg('nmsg', 'Cargador quitado. Sus cargas siguen guardadas.'); await connect(false); } });
+$('nFind').addEventListener('click', async () => { msg('nmsg', 'Buscando…'); await connect(true); if (L.devs.some(d => d.drv.src === 'OCPP')) conectado(); else msg('nmsg', 'Todavía no se ha conectado. Puede tardar un par de minutos: revisa la dirección y vuelve a buscar.', true); });
 $('gwSave').addEventListener('click', async () => { let g = $('gwUrl').value.trim(); if (g && !/^https?:\/\//.test(g)) g = 'https://' + g; g = g.replace(/\/*$/, '/');
-  if (g.length > 1 && !await Cargadores.buscar(g)) { msg('nmsg', 'Ahí no responde un servidor de Mi cargador, o no permite esta web.', true); return; } cfg().gw = g.length > 1 ? g : ''; await Store.saveCfg(); await findGw(); drawConns(); msg('nmsg', 'Guardado.'); });
+  if (g.length > 1 && !await Cargadores.buscar(g)) { msg('kmsg', 'Ahí no responde un servidor de Mi cargador, o no permite esta web.', true); return; } cfg().gw = g.length > 1 ? g : ''; await Store.saveCfg(); await findGw(); drawConns(); msg('kmsg', 'Guardado.'); });
 
 /* ---------- Factura de la luz ---------- */
 let editL = null, fileL = null;
@@ -688,7 +717,8 @@ function guessLuz(text) { const T = text.replace(/\s+/g, ' '), g = {}, D = '(\\d
   g.eur = f('(?:total (?:a pagar|importe(?: factura)?|factura)|importe (?:total|factura)|total)[^0-9€]{0,30}' + N + '\\s*€'); g.kwh = f('consumo (?:total|facturado|en el periodo|del periodo)?[^0-9]{0,40}' + N + '\\s*kwh');
   for (const [k, n] of [['kp', 'punta'], ['kl', 'llano'], ['kv', 'valle']]) g[k] = f(n + '[^0-9]{0,20}' + N + '\\s*kwh'); if (!g.kwh && g.kp && g.kl && g.kv) g.kwh = g.kp + g.kl + g.kv;
   const c = T.match(/iberdrola|endesa|naturgy|repsol|totalenergies|octopus|holaluz|visalia|plenitude|podo|lucera|curenergía|energía xxi|edp/i); if (c) g.comp = c[0][0].toUpperCase() + c[0].slice(1); return clean(g); }
-$('lFile').addEventListener('change', () => { fileL = $('lFile').files[0] || null; $('lRead').hidden = !fileL; msg('lmsg', ''); });
+function setLuz(f) { fileL = f || null; $('lRead').hidden = !fileL; msg('lmsg', ''); if (fileL) $('lRead').click(); }
+$('lFile').addEventListener('change', () => setLuz($('lFile').files[0]));
 $('lRead').addEventListener('click', async () => { if (!fileL) return; const pdf = /pdf/i.test(fileL.type || fileL.name); $('lRead').disabled = true; msg('lmsg', 'Leyendo la factura…');
   try { let g = null;
     if (L.sample) { if (pdf) { const t = await pdfText(fileL), h = guessLuz(t); g = Object.assign(h, clean(await L.sample.json(PROMPT_LUZ + '\n\nTexto de la factura:\n' + t).catch(() => ({})))); } else g = clean(await L.sample.json(PROMPT_LUZ, { images: [fileL] })); }
@@ -714,7 +744,6 @@ $('luzFind').addEventListener('click', async e => { const b = e.currentTarget; b
   } catch (x) { msg('luzMsg', 'No pude completar la búsqueda (' + (x.message || x.code || 'error') + '). Prueba otra vez o usa el comparador de la CNMC.', true); } b.disabled = false; });
 for (const id of ['luzGo', 'luzGo2']) $(id).addEventListener('click', () => showTab('luz'));
 for (const id of ['addLuz', 'addLuz2']) $(id).addEventListener('click', () => openLuz());
-$('optLuz').addEventListener('click', () => { $('dlgAdd').close(); openLuz(); });
 
 /* ---------- Ajustes ---------- */
 $('fuT').addEventListener('change', () => { const f = FUEL[$('fuT').value]; $('fuL').value = f.l100; $('fuE').value = f.eur; });
@@ -725,10 +754,7 @@ $('save').addEventListener('click', async () => {
   const c = cfg(); c.ini = $('ini').value || ''; c.kw1 = n('kw1') || 3.45; c.kw2 = n('kw2') || c.kw1; c.ext = n('ext'); c.solo = $('solo').checked; c.cons = n('cons') || 16; c.fuel = { type: $('fuT').value, l100: n('fuL') || FUEL[$('fuT').value].l100, eur: n('fuE') || FUEL[$('fuT').value].eur };
   try { await Store.saveCfg(); msg('tmsg', 'Guardado.'); } catch (e) { msg('tmsg', 'No se pudo guardar.', true); } fillAjustes(); all(); });
 $('connSave').addEventListener('click', async () => {
-  const c = cfg(); c.v2c.key = $('vKey').value.trim(); c.ai = { key: $('aKey').value.trim(), model: $('aModel').value }; await Store.saveCfg();
-  if (!c.v2c.key) { msg('kmsg', 'Guardado.'); await connect(false); return; } msg('kmsg', 'Guardado. Probando V2C…');
-  try { const d = await drivers().find(x => x.id === 'v2c').devices(); await connect(true); msg('kmsg', d.length ? 'V2C conectado: ' + d.map(x => x.name).join(', ') + '.' : 'La clave funciona, pero no hay cargadores en tu cuenta.'); }
-  catch (e) { msg('kmsg', errMsg(e, 'V2C'), true); } });
+  cfg().ai = { key: $('aKey').value.trim(), model: $('aModel').value }; await Store.saveCfg(); msg('kmsg', 'Guardado.'); });
 $('tNew').addEventListener('click', async () => { const id = 't' + Date.now().toString(36); cfg().t[id] = Object.assign(JSON.parse(JSON.stringify(tar())), { n: 'Nueva tarifa' }); cfg().act = id; await Store.saveCfg(); fillAjustes(); $('tName').focus(); $('tName').select(); });
 $('tDel').addEventListener('click', async () => { const ks = Object.keys(cfg().t); if (ks.length < 2) return; delete cfg().t[cfg().act]; cfg().act = Object.keys(cfg().t)[0]; await Store.saveCfg(); fillAjustes(); all(); msg('tmsg', 'Tarifa borrada.'); });
 
@@ -753,9 +779,20 @@ for (const [box, open] of [['listCasa', openCasa], ['listFuera', openFuera]]) {
   const h = ev => { const c = ev.target.closest('.it[data-id]'); if (!c) return; if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return; ev.preventDefault(); open(Store.recs.get(c.dataset.id)); };
   $(box).addEventListener('click', h); $(box).addEventListener('keydown', h);
 }
-$('addFuera').addEventListener('click', () => openFuera()); $('addCasa').addEventListener('click', () => openCasa());
-$('impCasa').addEventListener('click', () => openCsv('casa')); $('impFuera').addEventListener('click', () => openCsv('fuera'));
+$('addFuera').addEventListener('click', () => $('anyFile').click()); $('addCasa').addEventListener('click', () => openCasa());
+$('impCasa').addEventListener('click', () => openCsv('casa')); $('impFuera').addEventListener('click', () => openFuera());
 $('moreCasa').addEventListener('click', () => { L.shownC += 15; renderCasa(); }); $('moreFuera').addEventListener('click', () => { L.shownF += 15; renderFuera(); });
+
+/* Compartir desde otra app (Android, app instalada): sw.js guarda los archivos y abre ?compartido=1 */
+async function recibir() {
+  if (!/[?&]compartido=1/.test(location.search)) return; history.replaceState(null, '', location.pathname);
+  const fs = []; try { const c = await caches.open('compartido'); for (const k of await c.keys()) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-nombre') || 'factura'), { type: r.headers.get('content-type') || '' })); } await caches.delete('compartido'); } catch (e) { }
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  if (fs.length) entrar(fs); else msg('gmsg', 'No llegó ningún archivo. Prueba a subirlo con el botón +.', true);
+}
+{ const movil = /Android/i.test(navigator.userAgent) && !window.claude; $('traeAndroid').hidden = !movil; $('traeOtros').hidden = movil; let inst = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; $('instalar').hidden = false; });
+  $('instalar').addEventListener('click', async () => { if (!inst) return; inst.prompt(); await inst.userChoice; inst = null; $('instalar').hidden = true; }); }
 
 /* ---------- Arranque ---------- */
 if (!window.claude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -783,7 +820,7 @@ if (DEMO) loadDemo(); else Store.loadLocal(); all();
 const poll = ms => setInterval(() => { if (document.visibilityState === 'visible' && L.on) live(); }, ms);
 (async () => {
   if (DEMO) { await connect(false); return; }
-  if (typeof window.claude !== 'object' || !window.claude) { maybeWelcome(); await findGw(); drawConns(); await connect(false); poll(120000); return; }
+  if (typeof window.claude !== 'object' || !window.claude) { if (/[?&]compartido=1/.test(location.search)) recibir(); else maybeWelcome(); await findGw(); drawConns(); await connect(false); poll(120000); return; }
   msg('gmsg', 'Conectando con tu cuenta…');
   if (await Store.tryClaude()) msg('gmsg', ''); else msg('gmsg', 'No pude abrir tu almacenamiento en Claude; uso este dispositivo.');
   fillAjustes(); all(); maybeWelcome();

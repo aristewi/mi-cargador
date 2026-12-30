@@ -29,10 +29,13 @@ La primera vez te hace tres preguntas (dónde cargas, tu tarifa y tu coche) y qu
 - Calcula lo que habrías pagado con otras tarifas, con tu consumo por horas y tu potencia.
 - Dentro de Claude, «Buscar ofertas de hoy» busca en la web ofertas y opiniones, con enlace a cada fuente. No envía datos de tu factura.
 
-**Fuera de casa** (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Electromaps, Wenea, Repsol…)
+**Fuera de casa** (Zunder, Tesla Supercharger, Ionity, Iberdrola, Endesa X Way, Acciona Recarga, Electromaps, Wenea, Repsol…)
 - Apunta cada recarga con importe, kWh y lugar, y adjunta la factura en PDF o una foto.
 - Lee las facturas en PDF para rellenar el formulario. Dentro de Claude también lee fotos y capturas de pantalla, y si en una captura o factura salen varias recargas, crea una entrada por cada una (puedes desmarcar las que no quieras).
-- Importa el historial en CSV si la app lo da, por ejemplo el de Tesla.
+- El botón + admite cualquier archivo: reconoce si es una recarga, la factura de la luz o un historial en CSV.
+- Admite varias facturas a la vez, de redes distintas, y avisa de las recargas que ya tenías (mismo día e importe).
+- En Android, con la app instalada, puedes compartir la factura desde la app de la red directamente a «Mi cargador».
+- Importa el historial en CSV si la app lo da.
 
 **Resumen**: gasto del mes, €/100 km, €/kWh medio y comparación mes a mes entre casa y fuera.
 
@@ -65,7 +68,7 @@ npm install
 npx wrangler deploy
 ```
 
-Abre la dirección que te da (`https://mi-cargador.….workers.dev`) y añade tu cargador en Ajustes → Conexiones.
+Abre la dirección que te da (`https://mi-cargador.….workers.dev`) y pulsa Cargador → Conectar un cargador.
 
 - **Claves:** no guarda las de las marcas. Se quedan en tu navegador y viajan en cada petición.
 - **OCPP:** la app crea una dirección con una clave secreta y la pones en tu cargador. El servidor guarda su estado y sus cargas. Un cargador solo suele admitir una dirección OCPP: si ya usas otra, dejará de estar en ella.
