@@ -7,7 +7,7 @@ Una web app para el móvil (HTML + CSS + JS, sin compilar) con un servidor peque
 Para ver la demostración, abre la app con `#demo` al final de la dirección.
 
 <p>
-<img src="docs/resumen.jpg" width="200" alt="Resumen del mes con el dial de 24 horas">
+<img src="docs/resumen.jpg" width="200" alt="Resumen del mes con el precio de la luz de cada hora">
 <img src="docs/cargador.jpg" width="200" alt="Control del cargador">
 <img src="docs/luz.jpg" width="200" alt="Factura de la luz y comparación">
 <img src="docs/anadir.jpg" width="200" alt="Añadir factura, captura, carga o CSV">

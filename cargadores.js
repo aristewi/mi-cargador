@@ -23,7 +23,7 @@ const Cargadores = (() => {
       return d + ' de ' + p2(s['hourstart_0' + i]) + ':' + p2(s['minutestart_0' + i]) + ' a ' + p2(s['hourend_0' + i]) + ':' + p2(s['minuteend_0' + i]); };
     const t = is('programed', '1') ? [tm(0), tm(1)].filter(Boolean) : [];
     return { online: !is('connected', '0'), locked: is('locked', '1'), st: is('pause', '1') ? 'pausa' : is('charge_state', '2') ? 'cargando' : is('charge_state', '1') ? (is('programed', '1') ? 'espera' : 'enchufado') : 'libre',
-      amps: +s.max_car_int || +s.intensity || 16, maxA: +s.max_car_int_fb || 32, kw: +(cur && cur.power) || 0, kwh: +(cur && cur.energy) || 0, secs: +(cur && cur.seconds) || 0, sched: t.join(' · ') || 'Sin horario: carga en cuanto enchufas' };
+      amps: +s.max_car_int || +s.intensity || 16, maxA: +s.max_car_int_fb || 32, kw: +(cur && cur.power) || 0, kwh: +(cur && cur.energy) || 0, secs: +(cur && cur.seconds) || 0, prog: t.length > 0, sched: t.join(' y ') || 'Sin horario: carga en cuanto enchufas' };
   }
   const v2cSes = a => (a || []).filter(s => s && s.finished !== false).map(s => ({ id: pick(s, ['id', 'idCharge']), raw: s, s: pick(s, ['startChargeDate', 'start', 'datetime']), e: pick(s, ['endChargeDate', 'end']), kwh: +pick(s, ['energy', 'kwh']) || 0, h: String(s.energyByHour || '').split('|').map(Number).filter(x => isFinite(x)) }));
 
