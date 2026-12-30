@@ -153,11 +153,11 @@ function lastBars() { const now = new Date(), bars = new Array(24).fill(0); let 
 /* Cuánto dura el precio de ahora y cuándo llega el barato */
 const cuando = d => { const n = new Date(), m = new Date(n); m.setDate(n.getDate() + 1); const h = d.getHours() ? 'las ' + hm(d) : 'medianoche'; return ymd(d) === ymd(n) || (ymd(d) === ymd(m) && !d.getHours()) ? h : ymd(d) === ymd(m) ? 'mañana a ' + h : 'el ' + ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()] + ' a ' + h; };
 const buscaHora = ok => { const d = new Date(); d.setMinutes(0, 0, 0); for (let i = 0; i < 150; i++) { d.setHours(d.getHours() + 1); if (ok(per(d))) return d; } return null; };
-/* El campo de color de arriba: azul noche = barata, cielo = media, sol = cara */
+/* El campo de color de arriba: bruma azul = barata, lila = media, melocotón = cara */
 function renderNow() {
   const n = new Date(), t = tar(), p = per(n), flat = flatT(t), P = k => pS(t, k) * TAX, pr = k => nf(P(k), 3) + ' €/kWh', s = L.status, fin = buscaHora(x => x !== p), val = buscaHora(x => x === 'v');
   document.documentElement.dataset.now = flat ? 'l' : p;
-  const col = getComputedStyle(document.documentElement).getPropertyValue('--now-' + (flat ? 'l' : p)).trim(); if (col) document.querySelector('meta[name=theme-color]').content = col;
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).outlineColor;
   $('nowT').textContent = charging() ? 'Cargando, ' + nf(s.kwh, 1) + ' kWh' : flat ? 'Enchufa cuando quieras' : p === 'v' ? 'Enchufa ahora, está barata' : 'Mejor espera a ' + cuando(val);
   $('nowS').textContent = flat ? 'Tu tarifa cuesta lo mismo a cualquier hora: ' + pr('v') + '.' : p === 'v' ? 'A ' + pr('v') + (fin ? ' hasta ' + cuando(fin) : '') + '.' : (p === 'l' ? 'Ahora tiene un precio medio, ' : 'Ahora está cara, a ') + pr(p) + '. ' + (charging() ? 'A ' + cuando(val) + ' baja a ' : 'Luego baja a ') + pr('v') + '.';
   const mx = Math.max(P('p'), P('l'), P('v'), .001);

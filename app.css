@@ -1,22 +1,22 @@
 [hidden]{display:none!important}
 /* Mi cargador
-   Idea: el color de arriba es el precio de la luz ahora. Noche = barata, cielo = media, sol = cara.
+   Idea: el color de arriba es el precio de la luz ahora, en tonos suaves. Bruma azul = barata, lila = media, melocotón = cara.
    Esos tres colores no se usan para nada más. Debajo, papel blanco sin tarjetas: separan el espacio y una línea fina.
    Tipografía: Barlow, nacida de matrículas y señales de carretera; la semicondensada lleva las cifras. */
 :root{color-scheme:light dark;
-  --now-v:#1c2e8c;--now-l:#93cbea;--now-p:#ffb31f;
-  --bg:light-dark(#ffffff,#0d1122);--card:light-dark(#ffffff,#171c33);--ink:light-dark(#11172e,#eef1fb);--mut:light-dark(#596079,#a3abc7);
-  --line:light-dark(#dfe2ec,#2a3152);--soft:light-dark(#eff1f8,#1e2542);
-  --cheap:light-dark(#2a43c4,#8296ff);--mid:light-dark(#93cbea,#5f9fc4);--dear:light-dark(#ffb31f,#ffbe45);
-  --out:light-dark(#cf2f68,#ff82a8);--fix:light-dark(#aab0c4,#5b648a);--bad:light-dark(#b92b1a,#ff9382);
-  --now:var(--now-v);--on:#fff;
+  --now-v:light-dark(#d3e2ee,#22364a);--now-l:light-dark(#e4e0ed,#35324a);--now-p:light-dark(#f7dfcf,#4c382e);
+  --bg:light-dark(#ffffff,#161b24);--card:light-dark(#ffffff,#1e2530);--ink:light-dark(#2d3746,#e9edf3);--mut:light-dark(#626c7b,#a4adbb);
+  --line:light-dark(#e4e7ec,#2f3745);--soft:light-dark(#f2f4f7,#252d3a);
+  --cheap:light-dark(#44709a,#8fb8dc);--mid:light-dark(#b1a8cb,#8d84ab);--dear:light-dark(#e3a27c,#e0a582);
+  --out:light-dark(#6f9f8f,#86b8a7);--fix:light-dark(#bcc3cd,#596375);--bad:light-dark(#a8483c,#eda093);
+  --now:var(--now-v);--on:light-dark(#2d3746,#eef2f7);
   --ff:"Barlow",system-ui,-apple-system,sans-serif;--fd:"Barlow Semi Condensed","Barlow",system-ui,sans-serif;
   --gx:max(20px,env(safe-area-inset-left))}
-:root[data-now=l]{--now:var(--now-l);--on:#0b2030}:root[data-now=p]{--now:var(--now-p);--on:#2a1a00}
+:root[data-now=l]{--now:var(--now-l)}:root[data-now=p]{--now:var(--now-p)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 var(--ff);font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{margin:0;outline:0 solid var(--now);background:var(--bg);color:var(--ink);font:17px/1.45 var(--ff);font-variant-numeric:tabular-nums;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 p{margin:0}h1,h2,h3{margin:0;font-weight:600;line-height:1.1;text-wrap:balance}
 h1{font:600 clamp(34px,9.6vw,46px)/1.02 var(--fd);letter-spacing:-.01em}
 h2{font:600 24px/1.1 var(--fd);margin:40px 0 12px}h3{font-size:18px}
@@ -66,7 +66,7 @@ section[hidden]{display:none}
 .it>span:nth-child(2){display:flex;flex-direction:column}.it .t{font-weight:600}.it .s{font-size:15px;color:var(--mut)}
 .it .a{text-align:right;font:600 21px/1.2 var(--fd);white-space:nowrap}.it .a small{display:block;font:400 14px var(--ff);color:var(--mut)}
 .it .bars{display:flex;gap:2px;height:7px;margin-top:7px;max-width:200px}.it .bars i{flex:1}
-.flag{font-size:15px;margin-top:5px;color:light-dark(#8a5200,#ffcf85)}
+.flag{font-size:15px;margin-top:5px;color:light-dark(#96552f,#ecbb9b)}
 .empty{padding:20px 0;color:var(--mut)}.empty b{display:block;color:var(--ink);font-size:18px}
 
 /* Mes a mes y barras */
@@ -100,8 +100,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;b
 /* Controles */
 .btn{font:600 17px var(--ff);min-height:50px;padding:0 18px;border-radius:14px;border:0;background:var(--soft);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .btn svg{width:20px;height:20px}
-.btn.pri{background:var(--ink);color:var(--bg)}.btn.y{background:var(--cheap);color:light-dark(#fff,#0d1122)}.btn.inv{background:var(--on);color:var(--now)}
-:root[data-now=l] .btn.inv,:root[data-now=p] .btn.inv{color:#fff}
+.btn.pri{background:var(--ink);color:var(--bg)}.btn.y{background:var(--cheap);color:light-dark(#fff,#161b24)}.btn.inv{background:var(--on);color:var(--now)}
 .btn.bad{color:var(--bad)}.btn.small{min-height:44px;font-size:16px;padding:0 14px}.tip .btn,.panel .btn:not(.pri){background:var(--bg)}
 .btn.wide{width:100%;margin-top:12px}.btn:disabled{opacity:.45;cursor:default}
 .btn:focus-visible,.ib:focus-visible,.it:focus-visible,.tabbar button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.opt:focus-visible,.mcol:focus-visible,.seg button:focus-visible,.sw:focus-visible,.luzc:focus-visible,.lnk:focus-visible{outline:3px solid var(--cheap);outline-offset:2px}
