@@ -3,11 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Cuánto te cuesta de verdad cargar el coche eléctrico: en casa (V2C, Wallbox, Easee…) y fuera (Zunder, Tesla, Ionity…), con tu factura de la luz.">
-<meta name="theme-color" content="#14202b">
+<meta name="theme-color" content="#1c2e8c">
 <title>Mi cargador</title>
-<meta name="claude:search" content="App para el coche eléctrico: ver y controlar el cargador de casa (V2C y otras marcas), apuntar cargas en casa y fuera, y saber cuánto cuestan. También lee la factura de la luz, separa lo que gasta el coche y la compara con otras tarifas. Diseño claro para móvil con un dial de 24 horas.">
+<meta name="claude:search" content="App para el coche eléctrico: ver y controlar el cargador de casa (V2C y otras marcas), apuntar cargas en casa y fuera, y saber cuánto cuestan. También lee la factura de la luz, separa lo que gasta el coche y la compara con otras tarifas. Arriba, un campo de color que cambia con el precio de la luz de cada hora: azul noche si está barata, amarillo sol si está cara.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -34,7 +34,7 @@
 </svg>
 
 <header class="top">
-  <div class="brand"><img src="icons/icon-192.png" alt="" width="32" height="32"><span>Mi cargador</span></div>
+  <div class="brand">Mi cargador</div>
   <span class="pill" id="pill"><span class="dot"></span><span id="st">Sin cargador</span></span>
 </header>
 
@@ -42,25 +42,22 @@
 <div class="msg" id="gmsg" role="status"></div>
 
 <section id="inicio" class="view">
+  <div class="band">
+    <h1 id="nowT">Mi cargador</h1>
+    <p id="nowS"></p>
+    <div class="steps" id="steps" role="img" aria-label="Precio de la luz en cada hora de hoy"></div>
+    <div class="stepsx" aria-hidden="true"><span style="left:0">0 h</span><span style="left:33.33%">8</span><span style="left:58.33%">14</span><span style="left:75%">18</span><span style="left:91.67%">22</span></div>
+  </div>
   <div class="mnav">
+    <h2 id="mTitle">Este mes</h2>
     <button class="ib" id="mPrev" aria-label="Mes anterior"><svg><use href="#i-left"/></svg></button>
-    <h1 id="mTitle">Este mes</h1>
     <button class="ib" id="mNext" aria-label="Mes siguiente"><svg><use href="#i-right"/></svg></button>
   </div>
-  <div class="hero">
-    <div class="hnum">
-      <p class="sub" id="hLbl">Llevas gastado en cargar</p>
-      <p class="big" id="hBig">0,00 €</p>
-      <p class="sub2" id="hSub"></p>
-    </div>
-    <div class="dialbox"><svg class="dial" id="dial" viewBox="0 0 200 200" role="img" aria-label="Horas del día por precio y energía de la última carga en casa"></svg></div>
-    <div class="split" id="split" aria-hidden="true"></div>
-    <ul class="splitlg" id="splitLg"></ul>
-  </div>
-  <div class="saveRow" id="saveCard">
-    <div><p class="sub" id="svLbl">Ahorro frente a gasolina</p><p class="svBig" id="svMes">—</p></div>
-    <div class="svR"><p class="sub" id="svTotL">Desde el principio</p><p class="svTot" id="svTot">—</p></div>
-  </div>
+  <p class="big" id="hBig">0,00 €</p>
+  <p class="sub" id="hSub"></p>
+  <div class="split" id="split" aria-hidden="true"></div>
+  <ul class="splitlg" id="splitLg"></ul>
+  <p class="saved" id="saveCard"><span id="svLbl"></span> <b id="svMes"></b><small id="svTot"></small></p>
   <div class="tip" id="tipCard" hidden><svg class="ti"><use href="#i-moon"/></svg><p id="tipTxt"></p><button class="btn small" id="tipBtn" hidden></button></div>
 
   <button class="luzc" id="luzGo"><svg><use href="#i-file"/></svg><span><b>Factura de la luz</b><small id="luzMini"></small></span><svg><use href="#i-right"/></svg></button>
@@ -80,32 +77,28 @@
 </section>
 
 <section id="casa" class="view" hidden>
-  <h1>En casa</h1>
-  <div class="live" id="liveCard" hidden></div>
-  <h2>Cuándo cargas</h2>
-  <div class="panel">
-    <div class="clock" id="clock"></div>
-    <div class="ticks" id="ticks"></div>
-    <ul class="lg"><li><i class="v"></i>Barata (valle)</li><li><i class="l"></i>Media (llano)</li><li><i class="p"></i>Cara (punta)</li></ul>
-    <p class="note" id="clockNote"></p>
-    <div id="valleCard"></div>
-  </div>
+  <div class="band"><h1>En casa</h1><p id="casaSub"></p></div>
   <div class="actions">
     <button class="btn pri" id="addCasa"><svg><use href="#i-pen"/></svg>Apuntar carga</button>
-    <button class="btn" id="impCasa"><svg><use href="#i-file"/></svg>Importar CSV</button>
     <button class="btn" id="syncAll" hidden><svg><use href="#i-sync"/></svg>Traer cargas</button>
   </div>
-  <button class="btn wide" id="luzGo2"><svg><use href="#i-file"/></svg>Facturas de la luz</button>
+  <h2>A qué horas cargas</h2>
+  <div class="clock" id="clock"></div>
+  <div class="ticks" id="ticks"></div>
+  <ul class="lg"><li><i class="v"></i>Barata</li><li><i class="l"></i>Media</li><li><i class="p"></i>Cara</li></ul>
+  <p class="note" id="clockNote"></p>
+  <div id="valleCard"></div>
+  <button class="luzc" id="luzGo2"><svg><use href="#i-file"/></svg><span><b>Facturas de la luz</b></span><svg><use href="#i-right"/></svg></button>
+  <h2>Tus cargas</h2>
   <div class="list" id="listCasa"></div>
   <button class="btn wide" id="moreCasa" hidden>Ver más</button>
 </section>
 
 <section id="luz" class="view" hidden>
-  <h1>Factura de la luz</h1>
+  <div class="band"><h1>Factura de la luz</h1><div id="luzBand"><p class="big" id="luzEur"></p><p id="luzT"></p><p id="luzSub"></p></div></div>
   <div id="luzEmpty" class="panel"><h3>¿Cuánto de tu factura es el coche?</h3><p class="note">Sube el PDF o una foto. La app saca los datos, separa lo que gastó el coche y compara tu factura con otras tarifas.</p><button class="btn pri" id="addLuz2"><svg><use href="#i-cam"/></svg>Añadir factura</button></div>
   <div id="luzOn" hidden>
-    <div class="hero one"><div><p class="sub" id="luzT"></p><p class="big" id="luzEur"></p><p class="sub2" id="luzSub"></p></div>
-      <div class="split" id="luzSplit" aria-hidden="true"></div><ul class="splitlg" id="luzLg"></ul></div>
+    <div class="split" id="luzSplit" aria-hidden="true"></div><ul class="splitlg" id="luzLg"></ul>
     <p class="note" id="luzCar"></p>
     <div class="actions"><button class="btn pri" id="addLuz"><svg><use href="#i-plus"/></svg>Añadir otra</button><button class="btn" id="luzEdit">Corregir datos</button><button class="btn" id="luzUse">Usar sus precios como mi tarifa</button></div>
     <h2>¿Pagarías menos con otra?</h2>
@@ -120,12 +113,11 @@
 </section>
 
 <section id="fuera" class="view" hidden>
-  <h1>Fuera de casa</h1>
+  <div class="band"><h1>Fuera de casa</h1><p id="fueraSub"></p></div>
   <div class="actions">
     <button class="btn pri" id="addFuera"><svg><use href="#i-cam"/></svg>Añadir facturas o capturas</button>
     <button class="btn" id="impFuera"><svg><use href="#i-pen"/></svg>Apuntar a mano</button>
   </div>
-  <div id="provSum" class="chips"></div>
   <details class="grp"><summary>Traer recargas de otras apps</summary>
     <p class="note" id="traeAndroid">Abre la factura en la app de la red, pulsa Compartir y elige «Mi cargador». Para que salga ahí, instala antes esta app en tu móvil.</p>
     <p class="note" id="traeOtros">Descarga las facturas en la app de la red y súbelas aquí. Puedes elegir varias a la vez, aunque sean de redes distintas.</p>
@@ -138,38 +130,36 @@
       <li><b>Endesa X Way</b> Historial y facturas en la app On Your Way.</li>
       <li><b>Electromaps y otras</b> Haz una captura del historial, o usa la factura si te la dan.</li>
     </ul></details>
+  <h2 id="provT">Por red</h2>
+  <div id="provSum"></div>
+  <h2>Tus recargas</h2>
   <div class="list" id="listFuera"></div>
   <button class="btn wide" id="moreFuera" hidden>Ver más</button>
 </section>
 
 <section id="control" class="view" hidden>
-  <h1>Cargador</h1>
-  <div id="ctlOff" class="panel"><h3>Conecta tu cargador</h3>
-    <p class="note">Aquí verás si está cargando y podrás iniciar o pausar, bloquearlo y cambiar la potencia. Funciona con V2C, Wallbox, Easee, Zaptec, go-e y cualquier cargador con OCPP.</p>
-    <p class="note">¿El tuyo no se puede conectar? Trae su historial con «Importar CSV» y tendrás los costes igual.</p>
-    <button class="btn pri" id="goConn">Conectar un cargador</button></div>
+  <div id="ctlOff"><div class="band"><h1>Conecta tu cargador</h1><p>Míralo, páralo y ponle horario desde aquí, sin la app de la marca.</p></div>
+    <p class="note">V2C, Wallbox, Easee, Zaptec, go-e y casi cualquier otro que tenga OCPP. Solo necesitas los datos con los que entras en su app.</p>
+    <button class="btn pri wide" id="goConn">Conectar un cargador</button></div>
   <div id="ctlOn" hidden>
-    <label for="devSel">Cargador</label><select id="devSel"></select>
-    <div class="panel"><h3 id="nowSt">—</h3><p class="meta" id="nowTxt"></p>
-      <div class="actions"><button class="btn pri" id="goBtn" disabled>Iniciar carga</button><button class="btn" id="stopBtn" disabled>Pausar</button></div></div>
-    <div class="panel" id="pLock"><div class="row"><h3>Bloqueo</h3><span class="meta" id="lockSt">—</span></div>
-      <p class="note">Bloqueado no empieza cargas nuevas.</p><button class="btn" id="lockBtn" disabled>—</button></div>
-    <div class="panel" id="pAmp"><div class="row"><h3>Potencia máxima</h3><span class="eur" id="ampV">— A</span></div>
+    <div class="band"><p id="devName"></p><h1 id="nowSt">—</h1><p id="nowTxt"></p>
+      <button class="btn inv wide" id="goBtn" disabled>Iniciar carga</button><button class="btn inv wide" id="stopBtn" disabled>Pausar la carga</button></div>
+    <div class="msg" id="cmsg" role="status"></div>
+    <div id="devBox"><label for="devSel">Cargador</label><select id="devSel"></select></div>
+    <div class="set" id="pSched"><button class="sw" id="valleBtn" role="switch" aria-checked="false" disabled><span><b>Cargar solo en horas baratas</b><small id="sched"></small></span><i></i></button>
+      <p class="note" id="schedNote"></p></div>
+    <div class="set" id="pLock"><button class="sw" id="lockBtn" role="switch" aria-checked="false" disabled><span><b>Bloquear el cargador</b><small id="lockSt"></small></span><i></i></button></div>
+    <div class="set" id="pAmp"><div class="row"><h3>Potencia máxima</h3><span class="eur" id="ampV">— A</span></div>
       <input type="range" id="amp" min="6" max="32" step="1" value="16" aria-label="Intensidad en amperios">
       <p class="meta" id="ampKw"></p><p class="warn" id="ampW"></p>
-      <button class="btn" id="ampBtn" disabled>Aplicar</button></div>
-    <div class="panel" id="pUntil"><h3>Parar al llegar a</h3><div class="g2"><div><label for="untilK">kWh</label><input id="untilK" inputmode="decimal" placeholder="20"></div></div><p class="meta" id="untilEur"></p>
-      <button class="btn" id="untilBtn" disabled>Poner límite</button></div>
-    <div class="panel" id="pSched"><h3>Horario</h3><p class="meta" id="sched">—</p>
-      <p class="note" id="schedNote"></p>
-      <div class="actions"><button class="btn y" id="valleBtn" disabled>Solo horas baratas</button><button class="btn" id="libreBtn" disabled>A cualquier hora</button></div></div>
-    <div class="msg" id="cmsg" role="status"></div>
-    <div class="actions"><button class="btn" id="refresh"><svg><use href="#i-sync"/></svg>Actualizar estado</button><button class="btn" id="syncCtl">Traer cargas</button></div>
+      <button class="btn pri wide" id="ampBtn" disabled hidden>Aplicar</button></div>
+    <div class="set" id="pUntil"><h3>Parar al llegar a</h3><div class="join"><input id="untilK" inputmode="decimal" placeholder="20" aria-label="kWh"><span>kWh</span><button class="btn" id="untilBtn" disabled>Poner límite</button></div><p class="meta" id="untilEur"></p></div>
+    <div class="actions"><button class="btn" id="refresh"><svg><use href="#i-sync"/></svg>Actualizar</button><button class="btn" id="syncCtl">Traer cargas</button></div>
   </div>
 </section>
 
 <section id="ajustes" class="view" hidden>
-  <h1>Ajustes</h1>
+  <div class="band"><h1>Ajustes</h1></div>
   <details class="grp" open><summary>Tu tarifa de casa</summary>
     <label for="tSel">Tarifa</label><select id="tSel"></select>
     <label for="tName">Nombre</label><input id="tName" autocomplete="off">

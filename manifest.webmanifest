@@ -6,8 +6,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111",
+  "background_color": "#1c2e8c",
+  "theme_color": "#1c2e8c",
   "share_target": {
     "action": "./compartir", "method": "POST", "enctype": "multipart/form-data",
     "params": { "files": [{ "name": "archivos", "accept": ["application/pdf", "image/*", "text/csv", ".csv"] }] }
